@@ -62,6 +62,41 @@ export function heightAt(scene, X, Y) {
   return (z(r0, c0) * (1 - u) + z(r0, c1) * u) * (1 - v) + (z(r1, c0) * (1 - u) + z(r1, c1) * u) * v;
 }
 
+/**
+ * Longitude et latitude WGS84 du point X, Y du SCR, par interpolation bilinéaire de la
+ * grille calculée par QGIS à l'export (extrapolée au-delà de l'emprise). null sans grille.
+ */
+export function lonLatAt(scene, X, Y) {
+  const g = scene.geo;
+  if (!g || !g.lon || g.nx < 2 || g.ny < 2) return null;
+  const [xmin, ymin, xmax, ymax] = scene.extent;
+  const fc = (X - xmin) / (xmax - xmin) * (g.nx - 1);
+  const fr = (ymax - Y) / (ymax - ymin) * (g.ny - 1);
+  const c0 = Math.min(Math.max(Math.floor(fc), 0), g.nx - 2);
+  const r0 = Math.min(Math.max(Math.floor(fr), 0), g.ny - 2);
+  const u = fc - c0, v = fr - r0;
+  const at = (arr, r, c) => arr[r * g.nx + c];
+  const lerp = (arr) => (at(arr, r0, c0) * (1 - u) + at(arr, r0, c0 + 1) * u) * (1 - v)
+    + (at(arr, r0 + 1, c0) * (1 - u) + at(arr, r0 + 1, c0 + 1) * u) * v;
+  return [lerp(g.lon), lerp(g.lat)];
+}
+
+export function fmtLat(v) { return Number.isFinite(v) ? `${Math.abs(v).toFixed(6)}° ${v >= 0 ? 'N' : 'S'}` : '—'; }
+export function fmtLon(v) { return Number.isFinite(v) ? `${Math.abs(v).toFixed(6)}° ${v >= 0 ? 'E' : 'O'}` : '—'; }
+
+/** Degrés décimaux -> degrés, minutes, secondes (ex. 48°51'23.81" N). */
+export function toDMS(v, pos, neg) {
+  if (!Number.isFinite(v)) return '—';
+  const a = Math.abs(v);
+  let d = Math.floor(a), m = Math.floor((a - d) * 60);
+  let sec = (a - d - m / 60) * 3600;
+  if (sec >= 59.995) { sec = 0; m += 1; }
+  if (m >= 60) { m = 0; d += 1; }
+  return `${d}°${String(m).padStart(2, '0')}'${sec.toFixed(2).padStart(5, '0')}" ${v >= 0 ? pos : neg}`;
+}
+
+export function fmtAlt(z) { return Number.isFinite(z) ? `${z.toFixed(2)} m` : '—'; }
+
 export function dist2D(a, b) { return Math.hypot(b[0] - a[0], b[1] - a[1]); }
 export function dist3D(a, b) { return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); }
 

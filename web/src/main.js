@@ -49,7 +49,7 @@ function emptyState(iconName, text) {
 }
 const TOOL_NAMES = { point: 'Point', length: 'Longueur', height: 'Hauteur', area: 'Surface' };
 const HINTS = {
-  point: 'Cliquez sur la maquette pour relever les coordonnées d\'un point.',
+  point: 'Cliquez sur la maquette pour relever la latitude, la longitude et l\'altitude d\'un point.',
   length: 'Cliquez les sommets de la ligne. Double-clic ou Entrée pour terminer, Retour arrière pour annuler le dernier point.',
   height: 'Cliquez le point bas puis le point haut (par exemple le pied puis le toit d\'un bâtiment).',
   area: 'Cliquez les sommets du polygone. Double-clic ou Entrée pour terminer.',
@@ -239,9 +239,15 @@ function onPointerMove(ev) {
     onPointerMove._raf = null;
     const hit = pickAt(...hoverPending);
     hoverPt = hit ? hit.pt : null;
-    $('#cx').textContent = hoverPt ? D.fmt(hoverPt[0]) : '—';
-    $('#cy').textContent = hoverPt ? D.fmt(hoverPt[1]) : '—';
-    $('#cz').textContent = hoverPt ? D.fmt(hoverPt[2]) : '—';
+    const ll = hoverPt ? D.lonLatAt(scene, hoverPt[0], hoverPt[1]) : null;
+    if (ll) {
+      $('#cx').textContent = D.fmtLat(ll[1]);
+      $('#cy').textContent = D.fmtLon(ll[0]);
+    } else {
+      $('#cx').textContent = hoverPt ? D.fmt(hoverPt[0]) : '—';
+      $('#cy').textContent = hoverPt ? D.fmt(hoverPt[1]) : '—';
+    }
+    $('#cz').textContent = hoverPt ? D.fmtAlt(hoverPt[2]) : '—';
     if (current) { redrawMeasure(current); renderCurrent(); }
   });
 }
@@ -352,7 +358,14 @@ function results(m, preview = null) {
   const out = [];
   if (m.type === 'point') {
     const p = pts[0];
-    out.push(['X', D.fmt(p[0], 3)], ['Y', D.fmt(p[1], 3)], ['Z', D.fmt(p[2], 2)]);
+    const ll = D.lonLatAt(scene, p[0], p[1]);
+    if (ll) {
+      out.push(['Latitude', D.fmtLat(ll[1])], ['Longitude', D.fmtLon(ll[0])]);
+      out.push(['Lat. (DMS)', D.toDMS(ll[1], 'N', 'S')], ['Lon. (DMS)', D.toDMS(ll[0], 'E', 'O')]);
+    } else {
+      out.push(['X', D.fmt(p[0], 3)], ['Y', D.fmt(p[1], 3)]);
+    }
+    out.push(['Altitude', D.fmtAlt(p[2])]);
     const g = D.heightAt(scene, p[0], p[1]);
     if (g !== null && Math.abs(p[2] - g) > 0.05) out.push(['Hauteur / terrain', D.fmtLength(p[2] - g)]);
   } else if (m.type === 'length') {
@@ -373,7 +386,7 @@ function results(m, preview = null) {
     if (dh > 1e-6) {
       out.push(['Pente', `${(100 * Math.abs(dz) / dh).toFixed(1)} % (${(Math.atan2(Math.abs(dz), dh) * 180 / Math.PI).toFixed(1)}°)`]);
     }
-    out.push(['Z bas / Z haut', `${D.fmt(Math.min(a[2], b[2]))} / ${D.fmt(Math.max(a[2], b[2]))}`]);
+    out.push(['Altitude basse / haute', `${D.fmt(Math.min(a[2], b[2]))} / ${D.fmt(Math.max(a[2], b[2]))} m`]);
   } else if (m.type === 'area') {
     if (pts.length < 3) return out;
     out.push(['Surface horizontale', D.fmtArea(D.areaPlanimetric(pts))]);
@@ -551,7 +564,7 @@ function renderList() {
     const actions = [name, vis];
     if (m.type === 'point') {
       actions.push(iconButton('copy', '', 'Copier X Y Z',
-        () => copy(`${m.pts[0][0].toFixed(3)}\t${m.pts[0][1].toFixed(3)}\t${m.pts[0][2].toFixed(2)}`), 'ghost'));
+        () => copy(pointText(m.pts[0])), 'ghost'));
     }
     actions.push(iconButton('target', '', 'Centrer la vue', () => focusOn(m.pts), 'ghost'));
     actions.push(iconButton('x', '', 'Supprimer', () => deleteMeasure(m), 'ghost danger'));
@@ -609,12 +622,27 @@ function safeName(s) {
   return (s || 'maquette').replace(/[^\p{L}\p{N}_ -]+/gu, '').trim().replace(/\s+/g, '_') || 'maquette';
 }
 
+/** Texte copié pour un point : « lat, lon, altitude m » (WGS84), ou X Y Z sans grille WGS84. */
+function pointText(p) {
+  const ll = D.lonLatAt(scene, p[0], p[1]);
+  if (ll) return `${ll[1].toFixed(7)}, ${ll[0].toFixed(7)}, ${p[2].toFixed(2)} m`;
+  return `${p[0].toFixed(3)}\t${p[1].toFixed(3)}\t${p[2].toFixed(2)}`;
+}
+
+/** Coordonnées GeoJSON [lon, lat, altitude] en WGS84 (RFC 7946), ou celles du SCR sans grille. */
+function geoCoord(p) {
+  const ll = D.lonLatAt(scene, p[0], p[1]);
+  return ll ? [+ll[0].toFixed(8), +ll[1].toFixed(8), +p[2].toFixed(2)] : p;
+}
+
 function exportGeoJSON() {
+  const wgs84 = !!scene.geo;
   const feats = measures.map((m) => {
     let geometry;
-    if (m.type === 'point') geometry = { type: 'Point', coordinates: m.pts[0] };
-    else if (m.type === 'area') geometry = { type: 'Polygon', coordinates: [[...m.pts, m.pts[0]]] };
-    else geometry = { type: 'LineString', coordinates: m.pts };
+    const pts = m.pts.map(geoCoord);
+    if (m.type === 'point') geometry = { type: 'Point', coordinates: pts[0] };
+    else if (m.type === 'area') geometry = { type: 'Polygon', coordinates: [[...pts, pts[0]]] };
+    else geometry = { type: 'LineString', coordinates: pts };
     const properties = { nom: m.name, type: TOOL_NAMES[m.type] };
     for (const [k, v] of results(m)) properties[k] = v;
     if (m.attrs) properties.attributs_batiment = m.attrs;
@@ -622,14 +650,19 @@ function exportGeoJSON() {
   });
   const fc = { type: 'FeatureCollection', name: scene.title || 'mesures', features: feats };
   const auth = scene.crs && scene.crs.authid;
-  if (auth && /^EPSG:\d+$/i.test(auth)) fc.crs = { type: 'name', properties: { name: `urn:ogc:def:crs:EPSG::${auth.split(':')[1]}` } };
+  if (!wgs84 && auth && /^EPSG:\d+$/i.test(auth)) fc.crs = { type: 'name', properties: { name: `urn:ogc:def:crs:EPSG::${auth.split(':')[1]}` } };
   download(`${safeName(scene.title)}_mesures.geojson`, new Blob([JSON.stringify(fc, null, 2)], { type: 'application/geo+json' }));
 }
 
 function copyPointsCsv() {
   const pts = measures.filter((m) => m.type === 'point');
   if (!pts.length) { toast('Aucun point relevé.'); return; }
-  const lines = ['nom;X;Y;Z', ...pts.map((m) => `${m.name};${m.pts[0][0].toFixed(3)};${m.pts[0][1].toFixed(3)};${m.pts[0][2].toFixed(2)}`)];
+  const lines = scene.geo
+    ? ['nom;latitude;longitude;altitude_m', ...pts.map((m) => {
+      const ll = D.lonLatAt(scene, m.pts[0][0], m.pts[0][1]);
+      return `${m.name};${ll[1].toFixed(7)};${ll[0].toFixed(7)};${m.pts[0][2].toFixed(2)}`;
+    })]
+    : ['nom;X;Y;Z', ...pts.map((m) => `${m.name};${m.pts[0][0].toFixed(3)};${m.pts[0][1].toFixed(3)};${m.pts[0][2].toFixed(2)}`)];
   copy(lines.join('\n'));
 }
 
@@ -887,7 +920,8 @@ function fillInfo() {
   if (scene.attributions && scene.attributions.length) $('#credits').textContent = scene.attributions.join(' · ');
   const tb = $('#info');
   for (const [k, v] of rows) tb.append(el('tr', {}, el('td', { textContent: k }), el('td', { textContent: v })));
-  $('#crs').textContent = scene.crs ? `${scene.crs.authid || ''}` : '';
+  $('#crs').textContent = scene.geo ? 'WGS84' : (scene.crs ? `${scene.crs.authid || ''}` : '');
+  if (scene.geo) { $('#lx').textContent = 'LAT'; $('#ly').textContent = 'LON'; }
   $('#subtitle').textContent = [scene.crs && scene.crs.authid, `${scene.buildings.length} bâtiment${scene.buildings.length > 1 ? 's' : ''}`, scene.created].filter(Boolean).join(' · ');
   if (!scene.buildings.length) $('#chk-buildings').disabled = true;
   if (scene.terrain.mask) $('#chk-base').disabled = true;

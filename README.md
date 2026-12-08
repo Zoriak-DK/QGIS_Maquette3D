@@ -26,18 +26,18 @@ Menu **Extensions › Maquette 3D › Exporter une maquette 3D en HTML…** (ou 
 
 En mode automatique, l'IGN est utilisé si le centre de l'emprise est en France. Si le relief IGN ne répond pas, le relief mondial prend le relais. Les mentions de sources sont reprises dans la page. Les téléchargements passent par le réseau de QGIS (proxy configuré dans *Préférences › Réseau*). Les données téléchargées restent dans un dossier temporaire et ne sont pas ajoutées au projet.
 
-Le SCR du projet doit être projeté (par exemple Lambert-93, EPSG:2154) : toutes les coordonnées et mesures de la page sont exprimées dans ce SCR.
+Le SCR du projet doit être projeté (par exemple Lambert-93, EPSG:2154) : les longueurs et surfaces sont calculées dans ce SCR, les coordonnées affichées sont en WGS84.
 
 ## Dans la page HTML
 
-- **Navigation** : glisser pour déplacer, clic droit (ou Ctrl + glisser) pour tourner, molette pour zoomer. Les coordonnées X, Y, Z sous le curseur s'affichent en bas.
-- **Coordonnées** : chaque clic relève un point (X, Y dans le SCR du projet, Z), avec sa hauteur au-dessus du terrain s'il est sur un bâtiment. Copie individuelle ou de tous les points en CSV.
+- **Navigation** : glisser pour déplacer, clic droit (ou Ctrl + glisser) pour tourner, molette pour zoomer. La latitude, la longitude (WGS84) et l'altitude en mètres sous le curseur s'affichent en haut à gauche.
+- **Coordonnées** : chaque clic relève un point en coordonnées géographiques WGS84 (degrés décimaux et degrés-minutes-secondes) avec son altitude en mètres, et sa hauteur au-dessus du terrain s'il est sur un bâtiment. Copie individuelle (« lat, lon, altitude ») ou de tous les points en CSV. La conversion est calculée par QGIS à l'export (grille intégrée à la page), sans connexion.
 - **Longueur** : longueur horizontale, 3D et suivant le terrain, dénivelé.
 - **Hauteur** : entre deux points (par exemple pied et toit d'un bâtiment) : ΔZ, distance horizontale et inclinée, pente.
 - **Surface** : surface horizontale, surface 3D du polygone, surface développée du terrain, périmètres.
 - **Images géoréférencées** : ajoutez une image (JPEG, PNG, WebP…) avec son fichier de géoréférencement (`.jgw`, `.pgw`, `.tfw`, `.wld`, rotation comprise), par son emprise saisie, ou en cliquant deux coins sur la maquette. Les images sont drapées sur le relief.
 - **Affichage** : exagération verticale, drapé, bâtiments, socle, étiquettes, vue de dessus, capture PNG.
-- **Export GeoJSON** des mesures (SCR du projet) et **Enregistrer la page** : télécharge une copie de la page avec les mesures et les images ajoutées.
+- **Export GeoJSON** des mesures (WGS84, altitude en mètres) et **Enregistrer la page** : télécharge une copie de la page avec les mesures et les images ajoutées.
 
 Raccourcis pendant une mesure : double-clic ou Entrée pour terminer, Retour arrière pour retirer le dernier point, Échap pour abandonner.
 

@@ -197,7 +197,7 @@ input[type=range] { flex:1; accent-color:var(--accent); }
   <nav id="toolbar" class="glass">
     <div class="tools" id="tools" style="display:flex;gap:2px">
       <button class="tb active" data-tool="nav" title="Naviguer : glisser pour déplacer, clic droit pour tourner, molette pour zoomer"><svg class="i"><use href="#i-move"/></svg><span class="lab">Naviguer</span></button>
-      <button class="tb" data-tool="point" title="Relever les coordonnées d'un point (SCR du projet)"><svg class="i"><use href="#i-pin"/></svg><span class="lab">Coordonnées</span></button>
+      <button class="tb" data-tool="point" title="Relever la latitude, la longitude (WGS84) et l'altitude d'un point"><svg class="i"><use href="#i-pin"/></svg><span class="lab">Coordonnées</span></button>
       <button class="tb" data-tool="length" title="Mesurer une longueur (double-clic ou Entrée pour terminer)"><svg class="i"><use href="#i-ruler"/></svg><span class="lab">Longueur</span></button>
       <button class="tb" data-tool="height" title="Mesurer une hauteur entre deux points"><svg class="i"><use href="#i-height"/></svg><span class="lab">Hauteur</span></button>
       <button class="tb" data-tool="area" title="Mesurer une surface (double-clic ou Entrée pour terminer)"><svg class="i"><use href="#i-area"/></svg><span class="lab">Surface</span></button>
@@ -220,7 +220,7 @@ input[type=range] { flex:1; accent-color:var(--accent); }
       <div id="measure-list"></div>
       <div class="actions">
         <button id="btn-copy-points" class="btn small" title="Copier les points au format CSV"><svg class="i"><use href="#i-copy"/></svg>Points CSV</button>
-        <button id="btn-geojson" class="btn small" title="Télécharger les mesures en GeoJSON (SCR du projet)"><svg class="i"><use href="#i-file"/></svg>GeoJSON</button>
+        <button id="btn-geojson" class="btn small" title="Télécharger les mesures en GeoJSON (WGS84)"><svg class="i"><use href="#i-file"/></svg>GeoJSON</button>
         <span style="flex:1"></span>
         <button id="btn-clear" class="btn small ghost danger" title="Effacer toutes les mesures"><svg class="i"><use href="#i-trash"/></svg>Tout effacer</button>
       </div>
@@ -260,7 +260,7 @@ input[type=range] { flex:1; accent-color:var(--accent); }
   </div>
 
   <div id="coords" class="glass">
-    <div><span>X</span><b id="cx">—</b></div><div><span>Y</span><b id="cy">—</b></div><div><span>Z</span><b id="cz">—</b></div>
+    <div><span id="lx">X</span><b id="cx">—</b></div><div><span id="ly">Y</span><b id="cy">—</b></div><div><span>ALT</span><b id="cz">—</b></div>
     <div class="crs" id="crs"></div>
   </div>
 </div>

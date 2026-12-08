@@ -45,3 +45,17 @@ test('fichier world et emprise', () => {
   assert.deepEqual(D.affinePoint(aff2, 200, 100, 1, 1).map((v) => +v.toFixed(6)), [1100, 2950]);
   assert.throws(() => D.parseWorldFile('1 2 3'));
 });
+
+test('conversion WGS84 par grille et format DMS', () => {
+  // Grille 2 × 2 : lon = X / 100, lat = Y / 100 (ligne 0 = nord)
+  const s = { extent: [0, 0, 100, 100], geo: { nx: 2, ny: 2, lon: [0, 1, 0, 1], lat: [1, 1, 0, 0] } };
+  const [lon, lat] = D.lonLatAt(s, 25, 75);
+  close(lon, 0.25); close(lat, 0.75);
+  const [lon2] = D.lonLatAt(s, 150, 50); // extrapolation hors emprise
+  close(lon2, 1.5);
+  assert.equal(D.lonLatAt({ extent: [0, 0, 1, 1] }, 0, 0), null);
+  assert.equal(D.toDMS(48.856614, 'N', 'S'), `48°51'23.81" N`);
+  assert.equal(D.toDMS(-2.5, 'E', 'O'), `2°30'00.00" O`);
+  assert.equal(D.fmtLat(-12.5), '12.500000° S');
+  assert.equal(D.fmtAlt(245.321), '245.32 m');
+});

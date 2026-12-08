@@ -123,6 +123,17 @@ def test_export_rectangle_with_buildings_and_overlay(qgs, dem_path, tmp_path):
     assert len(scene["overlays"]) == 1
     assert scene["overlays"][0]["extent"] == pytest.approx([650100, 6860100, 650900, 6860700])
 
+    # Grille WGS84 : le coin nord-ouest correspond à la conversion exacte par QGIS.
+    from qgis.core import QgsCoordinateTransform, QgsPointXY
+    geo = scene["geo"]
+    assert geo["nx"] == 33 and len(geo["lon"]) == 33 * 33
+    xf = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:2154"), QgsCoordinateReferenceSystem("EPSG:4326"),
+                                QgsProject.instance())
+    nw = xf.transform(QgsPointXY(650100, 6860700))
+    assert geo["lon"][0] == pytest.approx(nw.x(), abs=1e-8)
+    assert geo["lat"][0] == pytest.approx(nw.y(), abs=1e-8)
+    assert 2.0 < geo["lon"][0] < 2.5 and 48.5 < geo["lat"][0] < 49.0
+
     out = tmp_path / "maquette.html"
     write_html(str(out), scene)
     page = out.read_text(encoding="utf-8")

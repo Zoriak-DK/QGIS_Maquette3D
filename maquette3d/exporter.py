@@ -151,8 +151,36 @@ class Exporter:
         }
         if mask is not None:
             scene["terrain"]["mask"] = encode_mask(mask)
+        geo = self.wgs84_grid(extent)
+        if geo:
+            scene["geo"] = geo
         self._progress(100)
         return scene
+
+    # ------------------------------------------------------------------ WGS84
+
+    def wgs84_grid(self, extent, n=33):
+        """Longitudes et latitudes WGS84 d'une grille n × n couvrant l'emprise (ligne 0 = nord).
+
+        La page interpole cette grille pour afficher des coordonnées géographiques sans
+        bibliothèque de projection : la conversion exacte est faite ici par QGIS (PROJ).
+        """
+        xf = QgsCoordinateTransform(self.s.crs, QgsCoordinateReferenceSystem("EPSG:4326"),
+                                    self.project.transformContext())
+        xmin, ymin, xmax, ymax = extent
+        lon, lat = [], []
+        try:
+            for r in range(n):
+                y = ymax - (ymax - ymin) * r / (n - 1)
+                for c in range(n):
+                    x = xmin + (xmax - xmin) * c / (n - 1)
+                    p = xf.transform(QgsPointXY(x, y))
+                    lon.append(round(p.x(), 9))
+                    lat.append(round(p.y(), 9))
+        except Exception as exc:  # noqa: BLE001 - la page affichera les coordonnées du SCR
+            self.warnings.append(f"Conversion en WGS84 impossible ({exc}) : coordonnées du SCR du projet affichées.")
+            return None
+        return {"nx": n, "ny": n, "lon": lon, "lat": lat}
 
     # ------------------------------------------------------------------ relief
 
