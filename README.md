@@ -1,6 +1,6 @@
 # Maquette 3D HTML pour QGIS
 
-Plugin QGIS qui exporte une zone du projet en **maquette 3D interactive** dans une **page HTML unique** : relief issu d'un MNT ou d'un MNS, couches de la carte drapées dessus, bâtiments extrudés et images géoréférencées. La page s'ouvre dans n'importe quel navigateur récent, sans serveur ni connexion Internet, et peut être envoyée telle quelle par courriel ou déposée sur un partage.
+Plugin QGIS qui exporte une zone en **maquette 3D interactive** dans une **page HTML unique** : relief, fond de carte ou orthophoto drapé dessus, bâtiments extrudés et images géoréférencées. Les données 3D sont **téléchargées automatiquement depuis des sources ouvertes** : il suffit de dessiner l'emprise. Les couches du projet peuvent aussi être utilisées. La page s'ouvre dans n'importe quel navigateur récent, sans serveur ni connexion Internet, et peut être envoyée telle quelle par courriel ou déposée sur un partage.
 
 Compatible QGIS 3.28 et suivants, y compris QGIS 4 (Qt6).
 
@@ -9,11 +9,22 @@ Compatible QGIS 3.28 et suivants, y compris QGIS 4 (Qt6).
 Menu **Extensions › Maquette 3D › Exporter une maquette 3D en HTML…** (ou le bouton de la barre d'outils).
 
 1. **Emprise** : dessinez un rectangle (cliquer-glisser) ou un polygone (clic gauche pour chaque sommet, clic droit ou Entrée pour terminer), ou prenez l'emprise des entités sélectionnées ou de la vue courante. Une emprise polygonale découpe la maquette.
-2. **Relief** : choisissez un MNT ou un MNS (n'importe quel raster, reprojeté à la volée si son SCR diffère de celui du projet). Sans raster, le terrain est plat à l'altitude indiquée. La finesse de la grille fixe le nombre de mailles sur le plus grand côté (300 par défaut).
-3. **Drapé** : les couches visibles de la carte, avec leur style, sont rendues en une image posée sur le relief (2048 px par défaut).
-4. **Bâtiments** (facultatif) : une couche de polygones, un champ de hauteur (ou d'altitude du sommet) et une hauteur par défaut. Les attributs sont conservés et s'affichent en cliquant sur un bâtiment.
-5. **Images géoréférencées** : cochez les couches raster à exporter comme calques séparés, activables et réglables en opacité dans la page.
-6. **Page** : titre et fichier `.html` de sortie.
+2. **Données 3D** : par défaut, **téléchargement en ligne** depuis des sources ouvertes (voir ci-dessous). Choisissez la source (automatique, IGN ou mondiale), le relief, les bâtiments et le fond drapé (orthophoto/imagerie satellite, plan, ou aucun). Les couches visibles du projet peuvent être ajoutées par-dessus le fond. Sinon, choisissez « Utiliser les couches du projet » et réglez les sections suivantes.
+3. **Relief** (couches du projet) : choisissez un MNT ou un MNS (n'importe quel raster, reprojeté à la volée si son SCR diffère de celui du projet). Sans raster, le terrain est plat à l'altitude indiquée. La finesse de la grille fixe le nombre de mailles sur le plus grand côté (300 par défaut).
+4. **Drapé** (couches du projet) : les couches visibles de la carte, avec leur style, sont rendues en une image posée sur le relief (2048 px par défaut).
+5. **Bâtiments** (couches du projet, facultatif) : une couche de polygones, un champ de hauteur (ou d'altitude du sommet) et une hauteur par défaut. Les attributs sont conservés et s'affichent en cliquant sur un bâtiment.
+6. **Images géoréférencées** : cochez les couches raster à exporter comme calques séparés, activables et réglables en opacité dans la page.
+7. **Page** : titre et fichier `.html` de sortie.
+
+### Sources ouvertes utilisées en ligne
+
+| Données | France (métropole et outre-mer) | Reste du monde (et repli) |
+|---|---|---|
+| Relief | IGN RGE ALTI, Géoplateforme (WMS raster, GeoTIFF 32 bits), pas de 1 m | AWS Terrain Tiles (Terrarium : SRTM, Copernicus DEM, ETOPO1…), ~30 m selon les zones |
+| Bâtiments | IGN BD TOPO, Géoplateforme (WFS, champ `hauteur`) | OpenStreetMap via l'API Overpass (`height`, `building:levels` × 3 m) |
+| Fond drapé | Orthophoto ou Plan IGN (WMS) | Sentinel-2 cloudless 2016 (EOX, 10 m) ou carte OpenStreetMap |
+
+En mode automatique, l'IGN est utilisé si le centre de l'emprise est en France. Si le relief IGN ne répond pas, le relief mondial prend le relais. Les mentions de sources sont reprises dans la page. Les téléchargements passent par le réseau de QGIS (proxy configuré dans *Préférences › Réseau*). Les données téléchargées restent dans un dossier temporaire et ne sont pas ajoutées au projet.
 
 Le SCR du projet doit être projeté (par exemple Lambert-93, EPSG:2154) : toutes les coordonnées et mesures de la page sont exprimées dans ce SCR.
 
@@ -44,6 +55,7 @@ maquette3d/            le plugin
   export_dialog.py     fenêtre d'export
   map_tools.py         saisie de l'emprise (rectangle, polygone)
   exporter.py          extraction : relief, drapé, bâtiments, images
+  online_sources.py    téléchargement depuis l'IGN, AWS Terrain Tiles et OpenStreetMap
   html_writer.py       assemblage de la page (sans dépendance à QGIS)
   viewer/template.html modèle de la page
   viewer/viewer.js     visionneuse construite (three.js compris), à ne pas modifier à la main
@@ -63,7 +75,7 @@ npm test
 npm run build
 ```
 
-Tests Python : `python3 -m pytest tests` (les tests d'intégration nécessitent `python3-qgis`, par exemple sur Ubuntu : `apt install python3-qgis qgis-providers python3-gdal`).
+Tests Python : `python3 -m pytest tests` (les tests d'intégration nécessitent `python3-qgis`, par exemple sur Ubuntu : `apt install python3-qgis qgis-providers python3-gdal`). Les services en ligne y sont simulés ; `MAQUETTE3D_ONLINE_TESTS=1` ajoute un vrai téléchargement de relief.
 
 ## Licences
 

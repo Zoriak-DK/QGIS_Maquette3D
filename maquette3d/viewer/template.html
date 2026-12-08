@@ -73,6 +73,8 @@ aside { position:absolute; top:16px; right:16px; bottom:16px; width:360px; displ
 .tabs button.active { background:var(--glass-strong); color:var(--ink); box-shadow:0 1px 3px rgba(15,23,42,.12); }
 .tab { display:none; padding:8px 12px 12px; overflow:auto; flex:1; min-height:0; }
 .tab.active { display:block; animation:fade .2s ease; }
+#tab-measures.active { display:flex; flex-direction:column; }
+.actions { margin-top:auto !important; }
 @keyframes fade { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
 .tab::-webkit-scrollbar { width:8px; } .tab::-webkit-scrollbar-thumb { background:var(--line); border-radius:8px; }
 .card { background:var(--glass-strong); border:1px solid var(--border); border-radius:14px; padding:10px 12px; margin-bottom:8px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
@@ -83,6 +85,7 @@ aside { position:absolute; top:16px; right:16px; bottom:16px; width:360px; displ
 .card td { padding:2px 0; vertical-align:top; }
 .card td:first-child { color:var(--muted); padding-right:10px; }
 .card td:last-child { text-align:right; font-weight:550; white-space:nowrap; }
+#info td:last-child { white-space:normal; }
 .card details { margin-top:6px; } .card summary { cursor:pointer; font-size:12px; }
 .badge { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:7px; color:#fff; flex:none; }
 .badge svg.i { width:13px; height:13px; stroke-width:2.2; }
@@ -128,6 +131,8 @@ input[type=range] { flex:1; accent-color:var(--accent); }
 .lbl { background:rgba(15,23,42,.82); color:#fff; border-radius:999px; padding:3px 9px; font-size:11.5px; font-weight:550; white-space:nowrap; transform:translateY(-16px); box-shadow:0 4px 12px -4px rgba(0,0,0,.45); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); font-variant-numeric:tabular-nums; }
 .lbl.big { border:1.5px solid var(--c, #fff); }
 
+#credits { position:absolute; left:18px; top:136px; max-width:340px; font-size:10.5px; color:var(--muted); z-index:2; line-height:1.35; text-shadow:0 1px 0 rgba(255,255,255,.5); }
+#credits:empty { display:none; }
 #hint { position:absolute; left:calc(50% - 188px); transition:left .25s ease; bottom:80px; transform:translateX(-50%); padding:8px 16px; border-radius:999px; font-size:12.5px; display:none; max-width:min(640px, 70vw); text-align:center; z-index:2; }
 #modal { position:fixed; inset:0; background:rgba(15,23,42,.35); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; z-index:10; }
 #modal .box { padding:20px; width:min(460px, 92vw); background:var(--glass-strong); }
@@ -152,6 +157,7 @@ input[type=range] { flex:1; accent-color:var(--accent); }
   #coords { left:10px; top:66px; gap:10px; padding:6px 10px; }
   #app.picking-hint #coords { display:none; }
   #coords .crs { display:none; }
+  #credits { display:none; }
 }
 </style>
 </head>
@@ -258,6 +264,7 @@ input[type=range] { flex:1; accent-color:var(--accent); }
     <div class="crs" id="crs"></div>
   </div>
 </div>
+<div id="credits"></div>
 <div id="loading"><div class="spin"></div></div>
 <div id="modal"><div class="box glass" id="modal-box"></div></div>
 <div id="toast"></div>

@@ -205,8 +205,12 @@ def test_dialog_and_map_tools_smoke(qgs, dem_path):
                                                    QgsPointXY(650300, 6860500)]]))
     assert "Polygone" in dlg.lbl_extent.text()
     assert dlg.isVisible()
+    dlg.rb_local.setChecked(True)
+    assert dlg.cmb_dem.isEnabled() and not dlg.online_box.isEnabled()
     settings = dlg._settings()
     assert settings.drape_layers == [dem]
+    dlg.rb_online.setChecked(True)
+    assert not dlg.cmb_dem.isEnabled() and dlg.online_box.isEnabled()
     assert settings.crs.authid() == "EPSG:2154"
     PolygonTool(canvas)
     dlg.close()

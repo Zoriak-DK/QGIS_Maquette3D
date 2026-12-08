@@ -7,6 +7,25 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt, affinePoint } from './data.js';
 
+const HYPSO = [
+  [0.0, [0.36, 0.55, 0.33]], [0.3, [0.62, 0.72, 0.42]], [0.55, [0.85, 0.78, 0.55]],
+  [0.8, [0.70, 0.58, 0.45]], [1.0, [0.96, 0.95, 0.93]],
+];
+
+function hypsometricColors(t) {
+  const out = new Float32Array(t.z.length * 3);
+  const range = Math.max(t.zmax - t.zmin, 1e-6);
+  for (let i = 0; i < t.z.length; i++) {
+    const f = Math.min(Math.max((t.z[i] - t.zmin) / range, 0), 1);
+    let k = 1;
+    while (k < HYPSO.length - 1 && HYPSO[k][0] < f) k++;
+    const [f0, c0] = HYPSO[k - 1], [f1, c1] = HYPSO[k];
+    const u = (f - f0) / (f1 - f0 || 1);
+    for (let j = 0; j < 3; j++) out[i * 3 + j] = c0[j] + (c1[j] - c0[j]) * u;
+  }
+  return out;
+}
+
 export class World {
   constructor(scene) {
     this.scene = scene;
@@ -64,12 +83,15 @@ export class World {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.BufferAttribute(hypsometricColors(t), 3));
     geo.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
+    // Sans drapé, le relief est coloré par altitude (teintes hypsométriques).
     this.terrainMaterial = new THREE.MeshLambertMaterial({
-      color: texture ? 0xffffff : 0xc9c3a8,
+      color: 0xffffff,
       map: texture || null,
+      vertexColors: !texture,
       side: THREE.DoubleSide,
     });
     this.terrainMesh = new THREE.Mesh(geo, this.terrainMaterial);

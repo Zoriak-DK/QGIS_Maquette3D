@@ -32,6 +32,7 @@ from qgis.PyQt.QtWidgets import (
     QMessageBox,
     QProgressDialog,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QSpinBox,
     QVBoxLayout,
@@ -42,6 +43,7 @@ from .compat import first_attr, polygon_geometry_type, polygon_layer_filter, ras
 from .exporter import ExportCanceled, Exporter, ExportSettings
 from .html_writer import grid_shape, write_html
 from .map_tools import PolygonTool, RectangleTool
+from .online_sources import DownloadError, OnlineFetcher, OnlineOptions
 
 SETTINGS_PREFIX = "maquette3d/"
 CHECKED = first_attr((Qt, "CheckState.Checked"), (Qt, "Checked"))
@@ -101,6 +103,39 @@ class ExportDialog(QDialog):
         self.btn_view.clicked.connect(self._use_view)
         lay.addWidget(box)
 
+        # Source des données
+        box = QGroupBox("Données 3D")
+        v = QVBoxLayout(box)
+        self.rb_online = QRadioButton("Télécharger en ligne depuis des sources ouvertes (aucune donnée locale nécessaire)")
+        self.rb_local = QRadioButton("Utiliser les couches du projet")
+        self.rb_online.setChecked(True)
+        v.addWidget(self.rb_online)
+        self.online_box = QWidget()
+        f = QFormLayout(self.online_box)
+        f.setContentsMargins(22, 0, 0, 0)
+        self.cmb_provider = QComboBox()
+        self.cmb_provider.addItem("Automatique : IGN en France, sinon mondial", "auto")
+        self.cmb_provider.addItem("IGN Géoplateforme (France et outre-mer)", "ign")
+        self.cmb_provider.addItem("Mondial : AWS Terrain Tiles et OpenStreetMap", "world")
+        self.chk_online_relief = QCheckBox("Relief (IGN RGE ALTI 1 m ou relief mondial ~30 m)")
+        self.chk_online_relief.setChecked(True)
+        self.chk_online_bld = QCheckBox("Bâtiments (IGN BD TOPO ou OpenStreetMap)")
+        self.chk_online_bld.setChecked(True)
+        self.cmb_basemap = QComboBox()
+        self.cmb_basemap.addItem("Orthophoto IGN / imagerie Sentinel-2", "ortho")
+        self.cmb_basemap.addItem("Plan IGN / carte OpenStreetMap", "plan")
+        self.cmb_basemap.addItem("Aucun", "none")
+        self.chk_online_project = QCheckBox("Ajouter les couches visibles du projet par-dessus le fond")
+        f.addRow("Source", self.cmb_provider)
+        f.addRow(self.chk_online_relief)
+        f.addRow(self.chk_online_bld)
+        f.addRow("Fond drapé", self.cmb_basemap)
+        f.addRow(self.chk_online_project)
+        v.addWidget(self.online_box)
+        v.addWidget(self.rb_local)
+        self.rb_online.toggled.connect(self._update_source_mode)
+        lay.addWidget(box)
+
         # Relief
         box = QGroupBox("2. Relief")
         f = QFormLayout(box)
@@ -135,6 +170,7 @@ class ExportDialog(QDialog):
 
         # Drapé
         box = QGroupBox("3. Drapé")
+        self.grp_drape = box
         f = QFormLayout(box)
         self.chk_drape = QCheckBox("Draper les couches visibles de la carte sur le relief")
         self.chk_drape.setChecked(True)
@@ -214,7 +250,16 @@ class ExportDialog(QDialog):
 
     def _dem_changed(self, layer):
         self.cmb_band.setLayer(layer)
-        self.spn_flat.setEnabled(layer is None)
+        self._update_source_mode()
+
+    def _update_source_mode(self, *args):
+        online = self.rb_online.isChecked()
+        self.online_box.setEnabled(online)
+        for w in (self.cmb_dem, self.cmb_band):
+            w.setEnabled(not online)
+        self.spn_flat.setEnabled(not online and self.cmb_dem.currentLayer() is None)
+        self.chk_drape.setEnabled(not online)
+        self.grp_bld.setEnabled(not online)
 
     def _buildings_layer_changed(self, layer):
         self.cmb_field.setLayer(layer)
@@ -336,6 +381,36 @@ class ExportDialog(QDialog):
 
     # ------------------------------------------------------------------ export
 
+    def _download(self, settings, progress):
+        """Télécharge relief, bâtiments et fond, et les branche sur les réglages d'export."""
+        opts = OnlineOptions(
+            provider=self.cmb_provider.currentData(),
+            relief=self.chk_online_relief.isChecked(),
+            buildings=self.chk_online_bld.isChecked(),
+            basemap=self.cmb_basemap.currentData(),
+        )
+        b = self.geometry.boundingBox()
+        target_cell = max(b.width(), b.height()) / max(self.spn_cells.value(), 1)
+        fetcher = OnlineFetcher(self.geometry, settings.crs, opts, self.project, progress=progress)
+        try:
+            res = fetcher.run(target_cell)
+        except DownloadError as exc:
+            raise RuntimeError(f"Téléchargement impossible : {exc}\nVérifiez la connexion Internet "
+                               f"(et le proxy dans Préférences › Réseau de QGIS).") from exc
+        settings.dem_layer = res.dem_layer
+        settings.dem_band = 1
+        settings.buildings_layer = res.buildings_layer
+        settings.height_field = res.height_field
+        settings.height_is_top_altitude = False
+        layers = []
+        if self.chk_online_project.isChecked():
+            layers.extend(lyr for lyr in self.canvas.layers() if lyr is not None)
+        if res.basemap_layer is not None:
+            layers.append(res.basemap_layer)
+        settings.drape_layers = layers
+        settings.attributions = res.attributions
+        return res
+
     def _settings(self):
         crs = self.project.crs()
         canvas_layers = [lyr for lyr in self.canvas.layers() if lyr is not None]
@@ -372,7 +447,7 @@ class ExportDialog(QDialog):
                                 "Le SCR du projet doit être un SCR projeté en mètres (par exemple "
                                 "Lambert-93, EPSG:2154) pour que les coordonnées et les mesures aient un sens.")
             return
-        if self.grp_bld.isChecked() and self.cmb_bld.currentLayer() is None:
+        if self.rb_local.isChecked() and self.grp_bld.isChecked() and self.cmb_bld.currentLayer() is None:
             QMessageBox.warning(self, "Maquette 3D", "Choisissez la couche des bâtiments ou décochez cette option.")
             return
         path = self.file_out.filePath().strip()
@@ -388,12 +463,27 @@ class ExportDialog(QDialog):
         progress.setWindowModality(WINDOW_MODAL)
         progress.setMinimumDuration(0)
         progress.canceled.connect(feedback.cancel)
-        feedback.progressChanged.connect(lambda v: (progress.setValue(int(v)), QApplication.processEvents()))
         progress.show()
         QApplication.processEvents()
+        settings = self._settings()
+        warnings = []
         try:
-            exporter = Exporter(self._settings(), self.project, feedback)
+            if self.rb_online.isChecked():
+                def online_progress(value, message=None):
+                    if progress.wasCanceled():
+                        raise ExportCanceled()
+                    if message:
+                        progress.setLabelText(message + "…")
+                    progress.setValue(int(value))
+                    QApplication.processEvents()
+
+                online = self._download(settings, online_progress)
+                warnings.extend(online.warnings)
+            progress.setLabelText("Construction de la maquette…")
+            feedback.progressChanged.connect(lambda v: (progress.setValue(int(v)), QApplication.processEvents()))
+            exporter = Exporter(settings, self.project, feedback)
             scene = exporter.run()
+            warnings.extend(exporter.warnings)
             size = write_html(path, scene)
         except ExportCanceled:
             progress.close()
@@ -405,8 +495,8 @@ class ExportDialog(QDialog):
             return
         progress.close()
         message = f"Maquette exportée : {path} ({size / 1e6:.1f} Mo)."
-        if exporter.warnings:
-            message += " " + " ".join(exporter.warnings)
+        if warnings:
+            message += " " + " ".join(warnings)
         self.iface.messageBar().pushSuccess("Maquette 3D", message)
         if self.chk_open.isChecked():
             QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.abspath(path)))
@@ -419,6 +509,9 @@ class ExportDialog(QDialog):
         st.setValue(SETTINGS_PREFIX + "texture_index", self.cmb_tex.currentIndex())
         st.setValue(SETTINGS_PREFIX + "default_height", self.spn_height.value())
         st.setValue(SETTINGS_PREFIX + "open_browser", self.chk_open.isChecked())
+        st.setValue(SETTINGS_PREFIX + "online", self.rb_online.isChecked())
+        st.setValue(SETTINGS_PREFIX + "provider", self.cmb_provider.currentIndex())
+        st.setValue(SETTINGS_PREFIX + "basemap", self.cmb_basemap.currentIndex())
         st.setValue(SETTINGS_PREFIX + "last_dir", os.path.dirname(self.file_out.filePath()))
 
     def _load_settings(self):
@@ -427,6 +520,10 @@ class ExportDialog(QDialog):
         self.cmb_tex.setCurrentIndex(int(st.value(SETTINGS_PREFIX + "texture_index", 1)))
         self.spn_height.setValue(float(st.value(SETTINGS_PREFIX + "default_height", 6.0)))
         self.chk_open.setChecked(str(st.value(SETTINGS_PREFIX + "open_browser", True)).lower() in ("true", "1"))
+        online = str(st.value(SETTINGS_PREFIX + "online", True)).lower() in ("true", "1")
+        (self.rb_online if online else self.rb_local).setChecked(True)
+        self.cmb_provider.setCurrentIndex(int(st.value(SETTINGS_PREFIX + "provider", 0)))
+        self.cmb_basemap.setCurrentIndex(int(st.value(SETTINGS_PREFIX + "basemap", 0)))
         last_dir = st.value(SETTINGS_PREFIX + "last_dir", "")
         if last_dir:
             self.file_out.setDefaultRoot(last_dir)

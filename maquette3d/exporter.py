@@ -57,6 +57,7 @@ class ExportSettings:
     overlay_layers: list = field(default_factory=list)  # images géoréférencées séparées
     overlay_opacity: float = 0.8
     exaggeration: float = 1.0
+    attributions: list = field(default_factory=list)  # mentions des sources de données
 
 
 class Exporter:
@@ -146,6 +147,7 @@ class Exporter:
             "buildings": buildings,
             "overlays": overlays,
             "options": {"exaggeration": s.exaggeration},
+            "attributions": list(s.attributions),
         }
         if mask is not None:
             scene["terrain"]["mask"] = encode_mask(mask)

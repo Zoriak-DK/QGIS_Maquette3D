@@ -122,7 +122,7 @@ function init() {
       tex.needsUpdate = true;
       world.texture = tex;
       world.terrainMaterial.map = $('#chk-texture').checked ? tex : null;
-      if (world.terrainMaterial.map) world.terrainMaterial.color.set(0xffffff);
+      world.terrainMaterial.vertexColors = !world.terrainMaterial.map;
       world.terrainMaterial.needsUpdate = true;
       invalidate();
       hideLoading();
@@ -881,8 +881,10 @@ function fillInfo() {
     ['Grille du MNT', `${t.nx} × ${t.ny} nœuds, pas ${D.fmt(t.dx)} × ${D.fmt(t.dy)}`],
     ['Source du relief', scene.terrain.source || '—'],
     ['Bâtiments', String(scene.buildings.length)],
+    ...(scene.attributions && scene.attributions.length ? [['Sources', scene.attributions.join(' · ')]] : []),
     ['Export', scene.created || '—'],
   ];
+  if (scene.attributions && scene.attributions.length) $('#credits').textContent = scene.attributions.join(' · ');
   const tb = $('#info');
   for (const [k, v] of rows) tb.append(el('tr', {}, el('td', { textContent: k }), el('td', { textContent: v })));
   $('#crs').textContent = scene.crs ? `${scene.crs.authid || ''}` : '';
@@ -929,7 +931,7 @@ function bindUi() {
   $('#chk-texture').onchange = (e) => {
     const on = e.target.checked && world.texture;
     world.terrainMaterial.map = on ? world.texture : null;
-    world.terrainMaterial.color.set(on ? 0xffffff : 0xc9c3a8);
+    world.terrainMaterial.vertexColors = !on;
     world.terrainMaterial.needsUpdate = true;
     invalidate();
   };
