@@ -1,0 +1,397 @@
+"""Extraction de la maquette 3D d'une emprise : relief, drapé, bâtiments, images.
+
+Toutes les coordonnées sont exprimées dans le SCR de sortie (celui du projet).
+"""
+
+import base64
+import math
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from qgis.core import (
+    Qgis,
+    QgsCoordinateReferenceSystem,
+    QgsCoordinateTransform,
+    QgsFeatureRequest,
+    QgsGeometry,
+    QgsMapRendererParallelJob,
+    QgsMapSettings,
+    QgsPointXY,
+    QgsProject,
+    QgsRasterDataProvider,
+    QgsRasterLayer,
+    QgsRasterProjector,
+    QgsRectangle,
+    QgsUnitTypes,
+)
+from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QSize
+from qgis.PyQt.QtGui import QColor, QImage
+
+from .compat import first_attr, is_null, polygon_geometry_type
+from .html_writer import bilinear, encode_float32, encode_mask, grid_shape
+
+MAX_BUILDING_PARTS = 50000
+MAX_ATTRIBUTES = 12
+
+
+class ExportCanceled(Exception):
+    pass
+
+
+@dataclass
+class ExportSettings:
+    geometry: QgsGeometry                      # emprise, dans le SCR de sortie
+    crs: QgsCoordinateReferenceSystem          # SCR de sortie (celui du projet)
+    title: str = "Maquette 3D"
+    dem_layer: QgsRasterLayer = None           # None = terrain plat
+    dem_band: int = 1
+    flat_altitude: float = 0.0
+    max_cells: int = 300
+    drape_layers: list = field(default_factory=list)   # couches rendues sur le terrain (ordre de la carte)
+    texture_size: int = 2048
+    base_map_settings: QgsMapSettings = None  # réglages de rendu du canevas (étiquettes, DPI…)
+    buildings_layer: object = None
+    height_field: str = ""
+    height_is_top_altitude: bool = False
+    default_height: float = 6.0
+    overlay_layers: list = field(default_factory=list)  # images géoréférencées séparées
+    overlay_opacity: float = 0.8
+    exaggeration: float = 1.0
+
+
+class Exporter:
+    def __init__(self, settings, project=None, feedback=None):
+        self.s = settings
+        self.project = project or QgsProject.instance()
+        self.feedback = feedback
+        self.warnings = []
+
+    # ------------------------------------------------------------------ utilitaires
+
+    def _progress(self, value, message=None):
+        if self.feedback is None:
+            return
+        if self.feedback.isCanceled():
+            raise ExportCanceled()
+        self.feedback.setProgress(value)
+        if message and hasattr(self.feedback, "pushInfo"):
+            self.feedback.pushInfo(message)
+
+    def _transform(self, src_crs):
+        return QgsCoordinateTransform(src_crs, self.s.crs, self.project.transformContext())
+
+    # ------------------------------------------------------------------ point d'entrée
+
+    def run(self):
+        s = self.s
+        if s.geometry is None or s.geometry.isEmpty():
+            raise ValueError("Aucune emprise n'a été définie.")
+        if s.crs.isGeographic():
+            raise ValueError(
+                "Le SCR du projet est géographique (degrés). Choisissez un SCR projeté "
+                "(par exemple Lambert-93, EPSG:2154) pour que les mesures soient en mètres.")
+        bbox = s.geometry.boundingBox()
+        if bbox.width() <= 0 or bbox.height() <= 0:
+            raise ValueError("L'emprise est vide.")
+        is_rect = s.geometry.area() >= bbox.width() * bbox.height() * 0.999
+        nx, ny = grid_shape(bbox.width(), bbox.height(), s.max_cells)
+        extent = [bbox.xMinimum(), bbox.yMinimum(), bbox.xMaximum(), bbox.yMaximum()]
+
+        self._progress(2, "Lecture du relief")
+        heights, source = self.sample_terrain(extent, nx, ny)
+        mask = None
+        if not is_rect:
+            self._progress(25, "Découpage de l'emprise")
+            mask = self.polygon_mask(extent, nx, ny)
+
+        texture = None
+        if s.drape_layers:
+            self._progress(35, "Rendu des couches drapées")
+            texture = self.render_texture(extent, s.drape_layers, s.texture_size, background=QColor(255, 255, 255))
+
+        overlays = []
+        for i, layer in enumerate(s.overlay_layers):
+            self._progress(55 + int(15 * i / max(len(s.overlay_layers), 1)), f"Image « {layer.name()} »")
+            ov = self.render_overlay(layer, extent)
+            if ov:
+                overlays.append(ov)
+
+        buildings = []
+        if s.buildings_layer is not None:
+            self._progress(72, "Extraction des bâtiments")
+            buildings = self.extract_buildings(extent, heights, nx, ny)
+
+        self._progress(95, "Écriture de la page")
+        try:
+            unit = QgsUnitTypes.toAbbreviatedString(s.crs.mapUnits())
+        except Exception:  # noqa: BLE001
+            unit = "m"
+        valid = [z for z in heights if z is not None and not math.isnan(z)]
+        scene = {
+            "version": 1,
+            "title": s.title,
+            "created": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            "generator": f"Maquette 3D pour QGIS {Qgis.QGIS_VERSION}",
+            "crs": {"authid": s.crs.authid(), "description": s.crs.description(), "unit_symbol": unit or "m"},
+            "extent": extent,
+            "origin": [round((extent[0] + extent[2]) / 2, 3), round((extent[1] + extent[3]) / 2, 3)],
+            "terrain": {
+                "nx": nx, "ny": ny,
+                "heights": encode_float32(heights),
+                "source": source,
+                "zmin": min(valid) if valid else None,
+                "zmax": max(valid) if valid else None,
+            },
+            "texture": texture,
+            "buildings": buildings,
+            "overlays": overlays,
+            "options": {"exaggeration": s.exaggeration},
+        }
+        if mask is not None:
+            scene["terrain"]["mask"] = encode_mask(mask)
+        self._progress(100)
+        return scene
+
+    # ------------------------------------------------------------------ relief
+
+    def sample_terrain(self, extent, nx, ny):
+        """Altitudes aux nœuds de la grille (ligne 0 = nord), NaN hors MNT."""
+        s = self.s
+        if s.dem_layer is None:
+            return [float(s.flat_altitude)] * (nx * ny), "Terrain plat"
+        layer = s.dem_layer.clone()  # pour régler le rééchantillonnage sans toucher à la couche de l'utilisateur
+        provider = layer.dataProvider()
+        try:
+            bilinear_method = first_attr((QgsRasterDataProvider, "ResamplingMethod.Bilinear"),
+                                         (Qgis, "RasterResamplingMethod.Bilinear"))
+            provider.enableProviderResampling(True)
+            provider.setZoomedInResamplingMethod(bilinear_method)
+            provider.setZoomedOutResamplingMethod(bilinear_method)
+        except Exception:  # noqa: BLE001 - fournisseur sans rééchantillonnage (WCS…)
+            pass
+        xmin, ymin, xmax, ymax = extent
+        dx = (xmax - xmin) / (nx - 1)
+        dy = (ymax - ymin) / (ny - 1)
+        # Les centres des pixels du bloc tombent exactement sur les nœuds de la grille.
+        rect = QgsRectangle(xmin - dx / 2, ymin - dy / 2, xmax + dx / 2, ymax + dy / 2)
+        source = provider
+        projector = None
+        if layer.crs() != s.crs:
+            projector = QgsRasterProjector()
+            projector.setCrs(layer.crs(), s.crs, self.project.transformContext())
+            projector.setInput(provider)
+            source = projector
+        block = source.block(s.dem_band, rect, nx, ny)
+        if block is None or not block.isValid():
+            raise ValueError(f"Impossible de lire le MNT « {s.dem_layer.name()} » sur cette emprise.")
+        heights = []
+        nodata_count = 0
+        for r in range(ny):
+            if r % 64 == 0:
+                self._progress(2 + int(20 * r / ny))
+            for c in range(nx):
+                if block.isNoData(r, c):
+                    heights.append(float("nan"))
+                    nodata_count += 1
+                else:
+                    heights.append(float(block.value(r, c)))
+        if nodata_count == nx * ny:
+            raise ValueError(f"Le MNT « {s.dem_layer.name()} » ne couvre pas l'emprise choisie.")
+        if nodata_count:
+            self.warnings.append(
+                f"{nodata_count} nœud(s) de la grille sont hors du MNT ou sans valeur : ils sont masqués.")
+        return heights, s.dem_layer.name()
+
+    def polygon_mask(self, extent, nx, ny):
+        """Nœuds de la grille à l'intérieur de l'emprise (légèrement élargie d'une maille)."""
+        xmin, ymin, xmax, ymax = extent
+        dx = (xmax - xmin) / (nx - 1)
+        dy = (ymax - ymin) / (ny - 1)
+        geom = self.s.geometry.buffer(max(dx, dy) * 0.75, 4)
+        engine = QgsGeometry.createGeometryEngine(geom.constGet())
+        engine.prepareGeometry()
+        mask = []
+        for r in range(ny):
+            y = ymax - r * dy
+            # Intersection de la ligne avec l'emprise pour éviter un test par nœud.
+            line = QgsGeometry.fromPolylineXY([QgsPointXY(xmin - dx, y), QgsPointXY(xmax + dx, y)])
+            inter = geom.intersection(line)
+            spans = []
+            if not inter.isEmpty():
+                for part in inter.constParts():
+                    xs = [part.xAt(i) for i in range(part.numPoints())] if hasattr(part, "xAt") else []
+                    if xs:
+                        spans.append((min(xs), max(xs)))
+            for c in range(nx):
+                x = xmin + c * dx
+                mask.append(any(a - 1e-9 <= x <= b + 1e-9 for a, b in spans))
+        if not any(mask):
+            # Emprise plus petite qu'une maille : on garde tout.
+            return None
+        return mask
+
+    # ------------------------------------------------------------------ rendu des couches
+
+    def _map_settings(self, extent, layers, size, background):
+        base = self.s.base_map_settings
+        ms = QgsMapSettings(base) if base is not None else QgsMapSettings()
+        ms.setLayers(layers)
+        ms.setDestinationCrs(self.s.crs)
+        ms.setTransformContext(self.project.transformContext())
+        ms.setRotation(0)
+        ms.setOutputSize(size)
+        ms.setExtent(QgsRectangle(*extent))
+        ms.setBackgroundColor(background)
+        try:
+            ms.setFlag(first_attr((Qgis, "MapSettingsFlag.Antialiasing"), (QgsMapSettings, "Antialiasing")), True)
+        except AttributeError:
+            pass
+        return ms
+
+    def _render(self, ms):
+        job = QgsMapRendererParallelJob(ms)
+        job.start()
+        job.waitForFinished()
+        return job.renderedImage()
+
+    @staticmethod
+    def _output_size(extent, max_px):
+        w = extent[2] - extent[0]
+        h = extent[3] - extent[1]
+        max_px = max(int(max_px), 16)
+        if w >= h:
+            return QSize(max_px, max(int(round(max_px * h / w)), 2))
+        return QSize(max(int(round(max_px * w / h)), 2), max_px)
+
+    @staticmethod
+    def _encode_image(img, fmt, quality=-1):
+        data = QByteArray()
+        buf = QBuffer(data)
+        buf.open(first_attr((QIODevice, "OpenModeFlag.WriteOnly"), (QIODevice, "WriteOnly")))
+        img.save(buf, fmt, quality)
+        buf.close()
+        mime = "image/jpeg" if fmt == "JPG" else "image/png"
+        return f"data:{mime};base64," + base64.b64encode(bytes(data)).decode("ascii")
+
+    def render_texture(self, extent, layers, max_px, background):
+        size = self._output_size(extent, max_px)
+        img = self._render(self._map_settings(extent, layers, size, background))
+        return {"image": self._encode_image(img, "JPG", 88), "width": img.width(), "height": img.height()}
+
+    def render_overlay(self, layer, extent):
+        """Image géoréférencée séparée (rendu de la couche sur son emprise dans la maquette)."""
+        try:
+            lext = self._transform(layer.crs()).transformBoundingBox(layer.extent())
+        except Exception:  # noqa: BLE001
+            self.warnings.append(f"Emprise de « {layer.name()} » impossible à reprojeter : image ignorée.")
+            return None
+        inter = lext.intersect(QgsRectangle(*extent))
+        if inter.isEmpty() or inter.width() <= 0 or inter.height() <= 0:
+            self.warnings.append(f"« {layer.name()} » est hors de l'emprise : image ignorée.")
+            return None
+        ext = [inter.xMinimum(), inter.yMinimum(), inter.xMaximum(), inter.yMaximum()]
+        max_px = self.s.texture_size
+        if isinstance(layer, QgsRasterLayer) and layer.width() > 0 and lext.width() > 0:
+            native = layer.width() * inter.width() / lext.width()
+            native_h = layer.height() * inter.height() / max(lext.height(), 1e-12)
+            max_px = min(max_px, max(int(max(native, native_h)), 64))
+        size = self._output_size(ext, max_px)
+        img = self._render(self._map_settings(ext, [layer], size, QColor(0, 0, 0, 0)))
+        fmt = "PNG" if self._has_transparency(img) else "JPG"
+        return {"name": layer.name(), "extent": ext, "image": self._encode_image(img, fmt, 90),
+                "opacity": self.s.overlay_opacity}
+
+    @staticmethod
+    def _has_transparency(img):
+        if not img.hasAlphaChannel():
+            return False
+        w, h = img.width(), img.height()
+        steps = 48
+        for j in range(steps + 1):
+            for i in range(steps + 1):
+                x = min(int(i * (w - 1) / steps), w - 1)
+                y = min(int(j * (h - 1) / steps), h - 1)
+                if QColor(img.pixelColor(x, y)).alpha() < 250:
+                    return True
+        return False
+
+    # ------------------------------------------------------------------ bâtiments
+
+    def extract_buildings(self, extent, heights, nx, ny):
+        s = self.s
+        layer = s.buildings_layer
+        to_out = self._transform(layer.crs())
+        bbox = QgsRectangle(*extent)
+        request = QgsFeatureRequest()
+        try:
+            request.setFilterRect(to_out.transformBoundingBox(bbox, first_attr(
+                (Qgis, "TransformDirection.Reverse"), (QgsCoordinateTransform, "ReverseTransform"))))
+        except Exception:  # noqa: BLE001
+            pass
+        fields = layer.fields()
+        field_idx = fields.indexOf(s.height_field) if s.height_field else -1
+        attr_names = [f.name() for f in fields][:MAX_ATTRIBUTES]
+        polygon_type = polygon_geometry_type()
+        out = []
+        missing_height = 0
+        total = max(layer.featureCount(), 1)
+        for n, feat in enumerate(layer.getFeatures(request)):
+            if n % 200 == 0:
+                self._progress(72 + int(20 * min(n / total, 1)))
+            geom = QgsGeometry(feat.geometry())
+            if geom.isEmpty():
+                continue
+            geom.transform(to_out)
+            geom = geom.intersection(s.geometry)
+            if geom.isEmpty():
+                continue
+            if geom.type() != polygon_type:
+                geom = geom.convertToType(polygon_type, True)
+                if geom is None or geom.isEmpty():
+                    continue
+            value = feat.attribute(field_idx) if field_idx >= 0 else None
+            number = _to_float(value)
+            attrs = {}
+            for name in attr_names:
+                v = feat.attribute(name)
+                if not is_null(v):
+                    attrs[name] = str(v)
+            polygons = geom.asMultiPolygon() if geom.isMultipart() else [geom.asPolygon()]
+            for poly in polygons:
+                if not poly or len(poly[0]) < 4:
+                    continue
+                rings = [[[round(p.x(), 2), round(p.y(), 2)] for p in ring[:-1]] for ring in poly]
+                base_values = [bilinear(heights, nx, ny, extent, x, y) for x, y in rings[0]]
+                base_values = [b for b in base_values if b is not None and not math.isnan(b)]
+                if not base_values:
+                    continue
+                base = min(base_values)
+                if number is None:
+                    missing_height += 1
+                    height = s.default_height
+                elif s.height_is_top_altitude:
+                    height = number - base
+                else:
+                    height = number
+                if not height or height <= 0:
+                    continue
+                out.append({"rings": rings, "base": round(base, 2), "height": round(height, 2), "attributes": attrs})
+                if len(out) >= MAX_BUILDING_PARTS:
+                    self.warnings.append(f"Plus de {MAX_BUILDING_PARTS} bâtiments : seuls les premiers sont exportés.")
+                    return out
+        if missing_height:
+            self.warnings.append(
+                f"{missing_height} bâtiment(s) sans hauteur renseignée : hauteur par défaut de {s.default_height} m.")
+        return out
+
+
+def _to_float(value):
+    if is_null(value):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value) if math.isfinite(float(value)) else None
+    try:
+        v = float(str(value).strip().replace(",", "."))
+    except ValueError:
+        return None
+    return v if math.isfinite(v) else None
