@@ -58,6 +58,7 @@ class ExportSettings:
     overlay_opacity: float = 0.8
     exaggeration: float = 1.0
     attributions: list = field(default_factory=list)  # mentions des sources de données
+    sources: list = field(default_factory=list)       # fiches de référence (voir online_sources.source_entry)
 
 
 class Exporter:
@@ -148,6 +149,7 @@ class Exporter:
             "overlays": overlays,
             "options": {"exaggeration": s.exaggeration},
             "attributions": list(s.attributions),
+            "sources": self.sources_with_local_layers(len(buildings)),
         }
         if mask is not None:
             scene["terrain"]["mask"] = encode_mask(mask)
@@ -156,6 +158,43 @@ class Exporter:
             scene["geo"] = geo
         self._progress(100)
         return scene
+
+    # ------------------------------------------------------------------ références
+
+    def sources_with_local_layers(self, n_buildings):
+        """Fiches des données téléchargées, complétées par celles des couches du projet utilisées."""
+        from .online_sources import source_entry
+        s = self.s
+        sources = [dict(x) for x in s.sources]
+        downloaded = {x["kind"] for x in sources}
+        local = ("À préciser selon le producteur de la couche", "")
+
+        def layer_info(layer):
+            src = layer.source().split("|")[0].split("?")[0].replace("\\", "/")
+            # Nom du fichier seulement (jamais le chemin complet du poste).
+            name = src.rsplit("/", 1)[-1] if "/" in src else layer.providerType()
+            return f"{layer.name()} ({name}, {layer.crs().authid()})"
+
+        if s.dem_layer is not None and "relief" not in downloaded:
+            res = None
+            if hasattr(s.dem_layer, "rasterUnitsPerPixelX"):
+                res = f"{s.dem_layer.rasterUnitsPerPixelX():.2f} × {s.dem_layer.rasterUnitsPerPixelY():.2f} (unités du SCR)"
+            sources.append(source_entry("relief", layer_info(s.dem_layer), "Projet QGIS", local, "Couche locale", res))
+        if s.buildings_layer is not None and "batiments" not in downloaded:
+            sources.append(source_entry("batiments", layer_info(s.buildings_layer), "Projet QGIS", local,
+                                        "Couche locale", None,
+                                        f"Champ de hauteur : {s.height_field or '(hauteur par défaut)'}"))
+        for layer in s.drape_layers:
+            if self.project.mapLayer(layer.id()) is not None:
+                sources.append(source_entry("fond", layer_info(layer), "Projet QGIS", local, "Couche locale drapée"))
+        for layer in s.overlay_layers:
+            sources.append(source_entry("image", layer_info(layer), "Projet QGIS", local,
+                                        "Couche raster exportée en image géoréférencée"))
+        for x in sources:
+            if x["kind"] == "batiments":
+                extra = f"{n_buildings} exporté{'s' if n_buildings > 1 else ''} dans la maquette"
+                x["details"] = f"{x['details']} · {extra}" if x.get("details") else extra
+        return sources
 
     # ------------------------------------------------------------------ WGS84
 

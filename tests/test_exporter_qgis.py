@@ -120,6 +120,10 @@ def test_export_rectangle_with_buildings_and_overlay(qgs, dem_path, tmp_path):
     assert b[1]["height"] == 6.0  # hauteur par défaut
     assert any("hauteur par défaut" in w for w in exp.warnings)
 
+    kinds = [x["kind"] for x in scene["sources"]]
+    assert kinds == ["relief", "batiments", "fond", "image"]
+    assert scene["sources"][0]["name"].startswith("mnt (mnt.tif, EPSG:2154)")
+    assert "/" not in scene["sources"][0]["name"]  # jamais le chemin complet
     assert len(scene["overlays"]) == 1
     assert scene["overlays"][0]["extent"] == pytest.approx([650100, 6860100, 650900, 6860700])
 

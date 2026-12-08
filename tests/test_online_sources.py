@@ -102,12 +102,17 @@ def test_ign_download_with_simulated_services(qgs, tmp_path):
     assert res.provider == "ign"
     assert res.dem_layer.isValid() and res.buildings_layer.featureCount() == 1
     assert res.warnings == []
+    kinds = {x["kind"]: x for x in res.sources}
+    assert "RGE ALTI" in kinds["relief"]["name"] and kinds["relief"]["licence"] == "Licence Ouverte Etalab 2.0"
+    assert "BD TOPO" in kinds["batiments"]["name"] and "1 bâtiment" in kinds["batiments"]["details"]
     scene = Exporter(ExportSettings(geometry=geom, crs=_l93(), dem_layer=res.dem_layer, max_cells=50,
-                                    buildings_layer=res.buildings_layer, height_field="hauteur"),
+                                    buildings_layer=res.buildings_layer, height_field="hauteur", sources=res.sources),
                      QgsProject.instance()).run()
     assert scene["terrain"]["zmin"] == pytest.approx(321.0)
     assert scene["buildings"][0]["height"] == 15.0
     assert scene["buildings"][0]["base"] == pytest.approx(321.0)
+    assert [x["kind"] for x in scene["sources"]] == ["relief", "batiments"]
+    assert "1 exporté" in scene["sources"][1]["details"]
 
 
 def test_ign_error_falls_back_to_terrarium(qgs, tmp_path):
@@ -124,6 +129,7 @@ def test_ign_error_falls_back_to_terrarium(qgs, tmp_path):
     res = OnlineFetcher(geom, _l93(), OnlineOptions(provider="ign", buildings=False, basemap="none"),
                         QgsProject.instance(), http_get=http_get, folder=str(tmp_path)).run(2.0)
     assert "Layer inconnu" in res.warnings[0]
+    assert "Terrain Tiles" in res.sources[0]["name"] and "zoom" in res.sources[0]["details"]
     assert res.dem_layer.isValid() and "Terrarium" in res.dem_layer.name()
 
 

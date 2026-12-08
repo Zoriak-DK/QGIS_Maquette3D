@@ -409,6 +409,7 @@ class ExportDialog(QDialog):
             layers.append(res.basemap_layer)
         settings.drape_layers = layers
         settings.attributions = res.attributions
+        settings.sources = res.sources
         return res
 
     def _settings(self):

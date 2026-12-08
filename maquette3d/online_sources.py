@@ -45,6 +45,13 @@ ATTR_TERRARIUM = "Relief : AWS Terrain Tiles / Mapzen (SRTM, Copernicus DEM, ETO
 ATTR_OSM = "© les contributeurs d'OpenStreetMap (ODbL)"
 ATTR_S2 = "Sentinel-2 cloudless – s2maps.eu par EOX IT Services GmbH (données Copernicus Sentinel 2016 modifiées, CC BY 4.0)"
 
+ETALAB = ("Licence Ouverte Etalab 2.0", "https://www.etalab.gouv.fr/licence-ouverte-open-licence/")
+ODBL = ("Open Database License (ODbL) 1.0", "https://www.openstreetmap.org/copyright")
+CC_BY_4 = ("Creative Commons BY 4.0", "https://creativecommons.org/licenses/by/4.0/")
+TERRARIUM_LICENCE = ("Données ouvertes, attribution des sources requise",
+                     "https://github.com/tilezen/joerd/blob/master/docs/attribution.md")
+IGN_PRODUCER = "IGN – Institut national de l'information géographique et forestière (Géoplateforme)"
+
 MAX_IGN_BUILDINGS = 30000
 MAX_TERRARIUM_TILES = 64
 WEB_MERCATOR_HALF = 20037508.342789244
@@ -82,6 +89,7 @@ class OnlineResult:
     height_field: str = "hauteur"
     basemap_layer: object = None
     attributions: list = field(default_factory=list)
+    sources: list = field(default_factory=list)   # fiches de référence des données téléchargées
     warnings: list = field(default_factory=list)
     folder: str = ""
 
@@ -111,6 +119,17 @@ def qgis_http_get(url, data=None, feedback=None):
 
 
 # ---------------------------------------------------------------------- géométrie
+
+def source_entry(kind, name, producer, licence, service, resolution=None, details=None, attribution=None):
+    """Fiche de référence d'une donnée, affichée dans l'onglet « Sources » de la page."""
+    from datetime import date
+    return {
+        "kind": kind, "name": name, "producer": producer,
+        "licence": licence[0], "licence_url": licence[1],
+        "service": service, "resolution": resolution, "details": details,
+        "attribution": attribution, "date": date.today().strftime("%d/%m/%Y"),
+    }
+
 
 def lonlat_bbox(rect, crs, project=None):
     xf = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem("EPSG:4326"),
@@ -248,11 +267,20 @@ class OnlineFetcher:
                 try:
                     res.dem_layer = self.ign_elevation(target_cell)
                     res.attributions.append(ATTR_IGN)
+                    res.sources.append(source_entry(
+                        "relief", "RGE ALTI® – modèle numérique de terrain", IGN_PRODUCER, ETALAB,
+                        f"WMS raster {IGN_WMS_R}, couche {IGN_ELEVATION_LAYER} (GeoTIFF 32 bits, EPSG:2154)",
+                        f"{self._dem_res:.1f} m (source : 1 m)", self._dem_detail, ATTR_IGN))
                 except DownloadError as exc:
                     res.warnings.append(f"Relief IGN indisponible ({exc}) : relief mondial utilisé.")
             if res.dem_layer is None:
                 res.dem_layer = self.terrarium_elevation(target_cell)
                 res.attributions.append(ATTR_TERRARIUM)
+                res.sources.append(source_entry(
+                    "relief", "Terrain Tiles (format Terrarium) – SRTM, Copernicus DEM, GMTED, ETOPO1… selon les zones",
+                    "Mapzen / Amazon Web Services (Registry of Open Data on AWS)", TERRARIUM_LICENCE,
+                    "Tuiles https://s3.amazonaws.com/elevation-tiles-prod/terrarium/",
+                    f"≈ {self._dem_res:.0f} m", self._dem_detail, ATTR_TERRARIUM))
         if o.buildings:
             self.progress(25, "Téléchargement des bâtiments")
             try:
@@ -260,9 +288,17 @@ class OnlineFetcher:
                     res.buildings_layer = self.ign_buildings()
                     if ATTR_IGN not in res.attributions:
                         res.attributions.append(ATTR_IGN)
+                    res.sources.append(source_entry(
+                        "batiments", "BD TOPO® – classe Bâtiment (champ « hauteur »)", IGN_PRODUCER, ETALAB,
+                        f"WFS {IGN_WFS}, type {IGN_BUILDINGS_TYPENAME} (GeoJSON, EPSG:2154)", "métrique",
+                        _count_text(res.buildings_layer), ATTR_IGN))
                 else:
                     res.buildings_layer = self.osm_buildings()
                     res.attributions.append(ATTR_OSM)
+                    res.sources.append(source_entry(
+                        "batiments", "Bâtiments OpenStreetMap (hauteur : height, building:height ou building:levels × 3 m)",
+                        "Contributeurs OpenStreetMap", ODBL, f"API Overpass {OVERPASS_URL}", None,
+                        _count_text(res.buildings_layer), ATTR_OSM))
             except DownloadError as exc:
                 res.warnings.append(f"Bâtiments non téléchargés : {exc}")
         if o.basemap != "none":
@@ -270,6 +306,7 @@ class OnlineFetcher:
             if res.basemap_layer is not None:
                 if attribution not in res.attributions:
                     res.attributions.append(attribution)
+                res.sources.append(self.basemap_source(res.provider, o.basemap, attribution))
             else:
                 res.warnings.append("Fond de carte en ligne indisponible.")
         self.progress(35)
@@ -287,6 +324,8 @@ class OnlineFetcher:
         res = max(1.0, target_cell / 2, max(b.width(), b.height()) / 2048)
         w = max(int(math.ceil(b.width() / res)), 2)
         h = max(int(math.ceil(b.height() / res)), 2)
+        self._dem_res = res
+        self._dem_detail = f"Image de {w} × {h} pixels"
         params = {
             "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap",
             "LAYERS": IGN_ELEVATION_LAYER, "STYLES": "", "FORMAT": "image/geotiff",
@@ -326,6 +365,7 @@ class OnlineFetcher:
 
         lon0, lat0, lon1, lat1 = lonlat_bbox(self.geometry.boundingBox(), self.crs, self.project)
         z = terrarium_zoom(lon0, lat0, lon1, lat1, target_cell)
+        self._dem_res = 2 * math.pi * 6378137 * math.cos(math.radians((lat0 + lat1) / 2)) / (256 * 2 ** z)
         fx0, fy0 = lonlat_to_tile(lon0, lat1, z)
         fx1, fy1 = lonlat_to_tile(lon1, lat0, z)
         tx0, ty0, tx1, ty1 = int(fx0), int(fy0), int(fx1), int(fy1)
@@ -350,6 +390,7 @@ class OnlineFetcher:
                     # Format RGB32 en mémoire : B, G, R, A (petit-boutiste)
                     for c in range(256):
                         values[base + c] = row[c * 4 + 2] * 256.0 + row[c * 4 + 1] + row[c * 4] / 256.0 - 32768.0
+        self._dem_detail = f"{nx * ny} tuile(s) au niveau de zoom {z}"
         xmin, _, _, ymax = tile_bounds_3857(tx0, ty0, z)
         _, ymin, xmax, _ = tile_bounds_3857(tx1, ty1, z)
         out = os.path.join(self.folder, "terrarium_mnt.tif")
@@ -420,6 +461,23 @@ class OnlineFetcher:
     # -------------------------------------------------- fond de carte
 
     @staticmethod
+    def basemap_source(provider, kind, attribution):
+        render = "Rendu sur l'emprise à la résolution du drapé"
+        if provider == "ign":
+            if kind == "ortho":
+                return source_entry("fond", "BD ORTHO® – orthophotographies (ORTHOIMAGERY.ORTHOPHOTOS)", IGN_PRODUCER,
+                                    ETALAB, f"WMS raster {IGN_WMS_R}, couche {IGN_ORTHO_LAYER}",
+                                    "20 à 50 cm selon les zones", render, attribution)
+            return source_entry("fond", "Plan IGN v2", IGN_PRODUCER, ETALAB,
+                                f"WMS raster {IGN_WMS_R}, couche {IGN_PLAN_LAYER}", None, render, attribution)
+        if kind == "ortho":
+            return source_entry("fond", "Sentinel-2 cloudless 2016 (mosaïque sans nuages)",
+                                "EOX IT Services GmbH, à partir des données Copernicus Sentinel-2 (2016)", CC_BY_4,
+                                "Tuiles https://tiles.maps.eox.at (s2cloudless_3857)", "10 m", render, attribution)
+        return source_entry("fond", "Carte OpenStreetMap (rendu standard)", "Contributeurs OpenStreetMap", ODBL,
+                            "Tuiles https://tile.openstreetmap.org", None, render, attribution)
+
+    @staticmethod
     def basemap(provider, kind):
         if provider == "ign":
             name = IGN_ORTHO_LAYER if kind == "ortho" else IGN_PLAN_LAYER
@@ -436,6 +494,11 @@ class OnlineFetcher:
 
 
 # ---------------------------------------------------------------------- utilitaires
+
+def _count_text(layer):
+    n = layer.featureCount() if layer is not None else 0
+    return f"{n} bâtiment{'s' if n > 1 else ''} téléchargé{'s' if n > 1 else ''}"
+
 
 def _encode_xyz(url):
     return url.replace("&", "%26").replace("=", "%3D")

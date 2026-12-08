@@ -36,6 +36,7 @@ Le SCR du projet doit être projeté (par exemple Lambert-93, EPSG:2154) : les l
 - **Hauteur** : entre deux points (par exemple pied et toit d'un bâtiment) : ΔZ, distance horizontale et inclinée, pente.
 - **Surface** : surface horizontale, surface 3D du polygone, surface développée du terrain, périmètres.
 - **Images géoréférencées** : ajoutez une image (JPEG, PNG, WebP…) avec son fichier de géoréférencement (`.jgw`, `.pgw`, `.tfw`, `.wld`, rotation comprise), par son emprise saisie, ou en cliquant deux coins sur la maquette. Les images sont drapées sur le relief.
+- **Sources** : fiche de référence de chaque donnée utilisée (relief, bâtiments, fond drapé, images) avec producteur, jeu de données, licence, service, résolution, mention à reproduire et date de téléchargement ; bouton pour copier toutes les références.
 - **Affichage** : exagération verticale, drapé, bâtiments, socle, étiquettes, vue de dessus, capture PNG.
 - **Export GeoJSON** des mesures (WGS84, altitude en mètres) et **Enregistrer la page** : télécharge une copie de la page avec les mesures et les images ajoutées.
 

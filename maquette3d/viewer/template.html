@@ -68,12 +68,17 @@ aside { position:absolute; top:16px; right:16px; bottom:16px; width:360px; displ
 #app.collapsed #toolbar, #app.collapsed #hint { left:50%; }
 #app.collapsed aside { transform:translateX(calc(100% + 24px)); opacity:0; pointer-events:none; }
 .tabs { display:flex; gap:2px; margin:12px 12px 4px; padding:3px; background:var(--soft); border-radius:12px; }
-.tabs button { flex:1; border:0; background:transparent; padding:7px 6px; border-radius:9px; cursor:pointer; color:var(--muted); font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px; transition:background .15s, color .15s; }
+.tabs button { flex:1; border:0; background:transparent; padding:7px 4px; font-size:12.5px; border-radius:9px; cursor:pointer; color:var(--muted); font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px; transition:background .15s, color .15s; }
 .tabs button .count { font-size:10.5px; min-width:18px; padding:0 5px; border-radius:999px; background:var(--line); color:var(--muted); }
 .tabs button.active { background:var(--glass-strong); color:var(--ink); box-shadow:0 1px 3px rgba(15,23,42,.12); }
 .tab { display:none; padding:8px 12px 12px; overflow:auto; flex:1; min-height:0; }
 .tab.active { display:block; animation:fade .2s ease; }
-#tab-measures.active { display:flex; flex-direction:column; }
+#tab-measures.active, #tab-sources.active { display:flex; flex-direction:column; }
+.kv { display:grid; grid-template-columns:1fr; gap:6px; margin-top:4px; }
+.kv div span { display:block; color:var(--muted); font-size:11px; font-weight:600; letter-spacing:.02em; text-transform:uppercase; }
+.kv div { overflow-wrap:anywhere; }
+.kv a { color:var(--accent); text-decoration:none; } .kv a:hover { text-decoration:underline; }
+.card .sub { color:var(--muted); font-weight:500; font-size:12px; margin:-2px 0 6px 28px; }
 .actions { margin-top:auto !important; }
 @keyframes fade { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
 .tab::-webkit-scrollbar { width:8px; } .tab::-webkit-scrollbar-thumb { background:var(--line); border-radius:8px; }
@@ -182,6 +187,8 @@ input[type=range] { flex:1; accent-color:var(--accent); }
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
   <symbol id="i-mountain" viewBox="0 0 24 24"><path d="M3 19l6-10 4 6 3-4 5 8z"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V5l8-3v19M12 21V9l8 3v9M2 21h20M7 8h2M7 12h2M7 16h2M15 14h2M15 17h2"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 21V5M19 19v2H6"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
 </svg>
 <div id="app">
@@ -213,6 +220,7 @@ input[type=range] { flex:1; accent-color:var(--accent); }
     <div class="tabs">
       <button data-tab="measures" class="active">Mesures <span class="count" id="count-measures">0</span></button>
       <button data-tab="images">Images <span class="count" id="count-images">0</span></button>
+      <button data-tab="sources">Sources <span class="count" id="count-sources">0</span></button>
       <button data-tab="display">Affichage</button>
     </div>
     <div class="tab active" id="tab-measures">
@@ -230,6 +238,11 @@ input[type=range] { flex:1; accent-color:var(--accent); }
       <button id="btn-add-image" class="btn primary" style="width:100%;justify-content:center;padding:9px"><svg class="i"><use href="#i-plus"/></svg>Ajouter une image</button>
       <input type="file" id="file-image" multiple accept="image/*,.jgw,.jpgw,.pgw,.pngw,.tfw,.tifw,.wld,.gfw,.bpw,.wbw" hidden>
       <div id="image-list" style="margin-top:10px"></div>
+    </div>
+    <div class="tab" id="tab-sources">
+      <p class="lead">Références des données utilisées pour construire cette maquette : producteur, licence, service et date de téléchargement.</p>
+      <div id="source-list"></div>
+      <div class="actions"><button id="btn-copy-sources" class="btn small"><svg class="i"><use href="#i-copy"/></svg>Copier les références</button></div>
     </div>
     <div class="tab" id="tab-display">
       <div class="card">

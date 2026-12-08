@@ -904,6 +904,64 @@ function setExaggeration(f) {
   invalidate();
 }
 
+const SOURCE_KINDS = {
+  relief: ['Relief (MNT)', 'mountain', 'linear-gradient(135deg,#16a34a,#84cc16)'],
+  batiments: ['Bâtiments', 'building', 'linear-gradient(135deg,#64748b,#94a3b8)'],
+  fond: ['Fond drapé', 'top', 'linear-gradient(135deg,#0ea5e9,#6366f1)'],
+  image: ['Image géoréférencée', 'image', 'linear-gradient(135deg,#10b981,#0ea5e9)'],
+};
+
+function sourceRows(src) {
+  return [
+    ['Producteur', src.producer],
+    ['Licence', src.licence, src.licence_url],
+    ['Service / origine', src.service],
+    ['Résolution', src.resolution],
+    ['Détails', src.details],
+    ['Mention à reproduire', src.attribution],
+    [src.licence_url ? 'Téléchargé le' : 'Exporté le', src.date],
+  ].filter((r) => r[1]);
+}
+
+function renderSources() {
+  const list = scene.sources || [];
+  $('#count-sources').textContent = String(list.length);
+  const box = $('#source-list');
+  box.innerHTML = '';
+  if (!list.length) {
+    box.append(emptyState('book', scene.attributions && scene.attributions.length
+      ? scene.attributions.join(' · ') : 'Aucune référence enregistrée pour cette maquette.'));
+    $('#btn-copy-sources').disabled = true;
+    return;
+  }
+  for (const src of list) {
+    const [label, ic, bg] = SOURCE_KINDS[src.kind] || ['Donnée', 'file', '#64748b'];
+    const kv = el('div', { className: 'kv' });
+    for (const [k, v, url] of sourceRows(src)) {
+      const val = url && /^https:\/\//.test(url)
+        ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', textContent: v })
+        : document.createTextNode(v);
+      kv.append(el('div', {}, el('span', { textContent: k }), val));
+    }
+    const b = el('span', { className: 'badge', style: `background:${bg}` });
+    b.append(icon(ic));
+    box.append(el('div', { className: 'card' },
+      el('h3', {}, b, el('span', { className: 't', textContent: label })),
+      el('div', { className: 'sub', textContent: src.name }),
+      kv));
+  }
+}
+
+function sourcesText() {
+  const lines = [`Références des données — ${scene.title || 'Maquette 3D'}`, ''];
+  for (const src of scene.sources || []) {
+    lines.push(`${(SOURCE_KINDS[src.kind] || ['Donnée'])[0]} : ${src.name}`);
+    for (const [k, v, url] of sourceRows(src)) lines.push(`  ${k} : ${v}${url ? ` (${url})` : ''}`);
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
 function fillInfo() {
   const t = scene.terrain, [xmin, ymin, xmax, ymax] = scene.extent;
   const rows = [
@@ -918,6 +976,7 @@ function fillInfo() {
     ['Export', scene.created || '—'],
   ];
   if (scene.attributions && scene.attributions.length) $('#credits').textContent = scene.attributions.join(' · ');
+  renderSources();
   const tb = $('#info');
   for (const [k, v] of rows) tb.append(el('tr', {}, el('td', { textContent: k }), el('td', { textContent: v })));
   $('#crs').textContent = scene.geo ? 'WGS84' : (scene.crs ? `${scene.crs.authid || ''}` : '');
@@ -952,6 +1011,7 @@ function bindUi() {
   };
   $('#btn-geojson').onclick = () => { if (!measures.length) toast('Aucune mesure à exporter.'); else exportGeoJSON(); };
   $('#btn-copy-points').onclick = copyPointsCsv;
+  $('#btn-copy-sources').onclick = () => copy(sourcesText());
   $('#btn-save').onclick = savePage;
   $('#btn-panel').onclick = () => {
     const c = $('#app').classList.toggle('collapsed');
