@@ -20,7 +20,33 @@ const el = (tag, props = {}, ...children) => {
   return e;
 };
 
-const COLORS = { point: '#e53935', length: '#fb8c00', height: '#8e24aa', area: '#1e88e5' };
+const COLORS = { point: '#ef4444', length: '#f59e0b', height: '#a855f7', area: '#3b82f6' };
+const ICONS = { point: 'pin', length: 'ruler', height: 'height', area: 'area' };
+const SVGNS = 'http://www.w3.org/2000/svg';
+function icon(name) {
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('class', 'i');
+  const use = document.createElementNS(SVGNS, 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+function iconButton(name, label, title, onclick, extra = '') {
+  const b = el('button', { className: `btn small ${extra}`.trim(), title: title || label || '', onclick });
+  b.append(icon(name));
+  if (label) b.append(label);
+  return b;
+}
+function badge(type) {
+  const b = el('span', { className: 'badge', style: `background:${COLORS[type]}` });
+  b.append(icon(ICONS[type]));
+  return b;
+}
+function emptyState(iconName, text) {
+  const d = el('div', { className: 'empty' });
+  d.append(icon(iconName), el('div', { textContent: text }));
+  return d;
+}
 const TOOL_NAMES = { point: 'Point', length: 'Longueur', height: 'Hauteur', area: 'Surface' };
 const HINTS = {
   point: 'Cliquez sur la maquette pour relever les coordonnées d\'un point.',
@@ -69,7 +95,7 @@ function init() {
   D.setUnit(scene.crs && scene.crs.unit_symbol);
   view = $('#view');
 
-  renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   view.prepend(renderer.domElement);
@@ -77,9 +103,8 @@ function init() {
   labelRenderer = new CSS2DRenderer({ element: $('#labels') });
 
   const s3 = new THREE.Scene();
-  s3.background = new THREE.Color(0xdfe7ee);
-  s3.add(new THREE.HemisphereLight(0xffffff, 0x8d8a80, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  s3.add(new THREE.HemisphereLight(0xffffff, 0xa8a090, 1.5));
+  const sun = new THREE.DirectionalLight(0xfff6e8, 1.8);
   sun.position.set(-1, 1.6, -0.6);
   s3.add(sun);
 
@@ -100,8 +125,12 @@ function init() {
       if (world.terrainMaterial.map) world.terrainMaterial.color.set(0xffffff);
       world.terrainMaterial.needsUpdate = true;
       invalidate();
+      hideLoading();
     };
+    img.onerror = hideLoading;
     img.src = texInfo.image;
+  } else {
+    setTimeout(hideLoading, 50);
   }
   world.buildTerrain(null);
   world.buildBuildings();
@@ -136,6 +165,13 @@ function init() {
   window.__m3d = { scene, world, camera, controls, measures, overlays, pickAt, setTool, finishCurrent, addOverlay, invalidate };
 }
 
+function hideLoading() {
+  const l = $('#loading');
+  if (!l) return;
+  l.style.opacity = '0';
+  setTimeout(() => l.remove(), 450);
+}
+
 function setView(v) {
   controls.target.set(...v.target);
   camera.position.set(...v.position);
@@ -158,7 +194,11 @@ function resize() {
   const w = view.clientWidth, h = view.clientHeight;
   renderer.setSize(w, h);
   labelRenderer.setSize(w, h);
-  camera.aspect = w / Math.max(h, 1);
+  // Le panneau latéral recouvre la droite de la vue : on décale le centre optique
+  // pour que la maquette reste centrée dans la partie visible.
+  const p = (!$('#app').classList.contains('collapsed') && w > 760) ? 376 : 0;
+  camera.aspect = (w + p) / Math.max(h, 1);
+  if (p) camera.setViewOffset(w + p, h, p, 0, w, h); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
   for (const m of lineMaterials) m.resolution.set(w, h);
   invalidate();
@@ -236,6 +276,7 @@ function setTool(name) {
   const hint = $('#hint');
   hint.textContent = HINTS[name] || '';
   hint.style.display = HINTS[name] ? 'block' : 'none';
+  $('#app').classList.toggle('picking-hint', !!HINTS[name]);
   if (name !== 'nav') showTab('measures');
 }
 
@@ -265,6 +306,8 @@ function addPoint(pt, building) {
     return;
   }
   if (!current) { current = newMeasure(tool); }
+  const last = current.pts[current.pts.length - 1];
+  if (last && D.dist3D(last, pt) < scene.size * 1e-5) return; // même sommet cliqué deux fois
   current.pts.push(pt);
   if (tool === 'height' && current.pts.length === 2) { finishCurrent(); return; }
   redrawMeasure(current);
@@ -373,8 +416,9 @@ function makeLine(points, color, dashed = false) {
   return line;
 }
 
-function makeLabel(text, pos, big = false) {
+function makeLabel(text, pos, big = false, color = null) {
   const div = el('div', { className: 'lbl' + (big ? ' big' : ''), textContent: text });
+  if (color) div.style.setProperty('--c', color);
   const o = new CSS2DObject(div);
   o.position.copy(pos);
   o.userData.isLabel = true;
@@ -415,7 +459,7 @@ function redrawMeasure(m) {
   }
 
   if (m.type === 'point') {
-    g.add(makeLabel(m.name, L[0], true));
+    g.add(makeLabel(m.name, L[0], true, m.color));
   } else if (m.type === 'length' && L.length >= 2) {
     g.add(makeLine(L, color));
     for (let i = 1; i < pts.length; i++) {
@@ -423,7 +467,7 @@ function redrawMeasure(m) {
       if (pts.length > 2) g.add(makeLabel(D.fmtLength(D.dist2D(pts[i - 1], pts[i])), mid));
     }
     const tot = D.polylineLengths(scene, pts).length2d;
-    g.add(makeLabel(`${m.name} : ${D.fmtLength(tot)}`, L[L.length - 1], true));
+    g.add(makeLabel(`${m.name} · ${D.fmtLength(tot)}`, L[L.length - 1], true, m.color));
   } else if (m.type === 'height' && L.length >= 2) {
     const [a, b] = pts[0][2] <= pts[1][2] ? [pts[0], pts[1]] : [pts[1], pts[0]];
     const la = world.toLocal(...a), lb = world.toLocal(...b);
@@ -431,7 +475,7 @@ function redrawMeasure(m) {
     g.add(makeLine([la, lb], color));
     g.add(makeLine([la, lc, lb], color, true));
     const midV = lc.clone().add(lb).multiplyScalar(0.5);
-    g.add(makeLabel(`${m.name} : ΔZ ${D.fmtLength(b[2] - a[2])}`, midV, true));
+    g.add(makeLabel(`${m.name} · ΔZ ${D.fmtLength(b[2] - a[2])}`, midV, true, m.color));
     if (D.dist2D(a, b) > 1e-6) g.add(makeLabel(D.fmtLength(D.dist2D(a, b)), la.clone().add(lc).multiplyScalar(0.5)));
   } else if (m.type === 'area' && L.length >= 2) {
     g.add(makeLine([...L, L[0]], color));
@@ -447,7 +491,7 @@ function redrawMeasure(m) {
       fill.raycast = () => {};
       g.add(fill);
       const c = L.reduce((s, v) => s.add(v), new THREE.Vector3()).multiplyScalar(1 / L.length);
-      g.add(makeLabel(`${m.name} : ${D.fmtArea(D.areaPlanimetric(pts))}`, c, true));
+      g.add(makeLabel(`${m.name} · ${D.fmtArea(D.areaPlanimetric(pts))}`, c, true, m.color));
     }
   }
   invalidate();
@@ -468,14 +512,14 @@ function renderCurrent() {
   const preview = hoverPt && tool === current.type ? hoverPt : null;
   const rows = results(current, preview);
   const card = el('div', { className: 'card current' },
-    el('h3', {}, el('span', { className: 'swatch', style: `background:${current.color}` }),
+    el('h3', {}, badge(current.type),
       el('span', { className: 't', textContent: `${TOOL_NAMES[current.type]} en cours (${current.pts.length} point${current.pts.length > 1 ? 's' : ''})` })),
     rows.length ? resultTable(rows) : el('div', { className: 'muted', textContent: 'Cliquez sur la maquette…' }),
   );
   const btns = el('div', { className: 'row' });
-  if (current.type !== 'height') btns.append(el('button', { className: 'small', textContent: 'Terminer', onclick: finishCurrent }));
-  btns.append(el('button', { className: 'small', textContent: 'Annuler le dernier point', onclick: undoPoint }));
-  btns.append(el('button', { className: 'small danger', textContent: 'Abandonner', onclick: cancelCurrent }));
+  if (current.type !== 'height') btns.append(el('button', { className: 'btn small primary', textContent: 'Terminer', onclick: finishCurrent }));
+  btns.append(el('button', { className: 'btn small', textContent: 'Retirer le dernier point', onclick: undoPoint }));
+  btns.append(el('button', { className: 'btn small ghost danger', textContent: 'Abandonner', onclick: cancelCurrent }));
   card.append(btns);
   box.append(card);
 }
@@ -491,8 +535,9 @@ function undoPoint() {
 function renderList() {
   const box = $('#measure-list');
   box.innerHTML = '';
+  $('#count-measures').textContent = String(measures.length);
   if (!measures.length && !current) {
-    box.append(el('div', { className: 'empty', textContent: 'Aucune mesure. Choisissez un outil dans la barre du haut.' }));
+    box.append(emptyState('ruler', 'Aucune mesure pour l\'instant. Choisissez un outil dans la barre du haut puis cliquez sur la maquette.'));
     return;
   }
   for (const m of [...measures].reverse()) {
@@ -503,17 +548,15 @@ function renderList() {
     };
     const vis = el('input', { type: 'checkbox', checked: m.visible, title: 'Afficher / masquer' });
     vis.onchange = () => { m.visible = vis.checked; if (m.obj) m.obj.visible = m.visible; invalidate(); };
-    const actions = [vis, name];
+    const actions = [name, vis];
     if (m.type === 'point') {
-      actions.push(el('button', {
-        className: 'small', textContent: 'Copier', title: 'Copier X Y Z',
-        onclick: () => copy(`${m.pts[0][0].toFixed(3)}\t${m.pts[0][1].toFixed(3)}\t${m.pts[0][2].toFixed(2)}`),
-      }));
+      actions.push(iconButton('copy', '', 'Copier X Y Z',
+        () => copy(`${m.pts[0][0].toFixed(3)}\t${m.pts[0][1].toFixed(3)}\t${m.pts[0][2].toFixed(2)}`), 'ghost'));
     }
-    actions.push(el('button', { className: 'small', textContent: 'Voir', onclick: () => focusOn(m.pts) }));
-    actions.push(el('button', { className: 'small danger', textContent: '✕', title: 'Supprimer', onclick: () => deleteMeasure(m) }));
+    actions.push(iconButton('target', '', 'Centrer la vue', () => focusOn(m.pts), 'ghost'));
+    actions.push(iconButton('x', '', 'Supprimer', () => deleteMeasure(m), 'ghost danger'));
     const card = el('div', { className: 'card' },
-      el('h3', {}, el('span', { className: 'swatch', style: `background:${m.color}` }), ...actions),
+      el('h3', {}, badge(m.type), ...actions),
       resultTable(results(m)),
     );
     if (m.attrs && Object.keys(m.attrs).length) {
@@ -645,7 +688,8 @@ function removeOverlay(ov) {
 function renderImages() {
   const box = $('#image-list');
   box.innerHTML = '';
-  if (!overlays.length) { box.append(el('div', { className: 'empty', textContent: 'Aucune image.' })); return; }
+  $('#count-images').textContent = String(overlays.length);
+  if (!overlays.length) { box.append(emptyState('image', 'Aucune image géoréférencée.')); return; }
   for (const ov of [...overlays].reverse()) {
     const vis = el('input', { type: 'checkbox', checked: ov.visible });
     vis.onchange = () => { ov.visible = vis.checked; ov.mesh.visible = ov.visible; invalidate(); };
@@ -653,12 +697,10 @@ function renderImages() {
     op.oninput = () => { ov.opacity = Number(op.value); ov.mesh.material.opacity = ov.opacity; invalidate(); };
     const c0 = D.affinePoint(ov.aff, ov.width, ov.height, 0, 0), c1 = D.affinePoint(ov.aff, ov.width, ov.height, 1, 1);
     box.append(el('div', { className: 'card' },
-      el('h3', {}, vis, el('span', { className: 't', textContent: ov.name, title: ov.name }),
-        el('button', {
-          className: 'small', textContent: 'Voir',
-          onclick: () => focusOn([[c0[0], c0[1], D.heightAt(scene, c0[0], c0[1]) ?? world.zref], [c1[0], c1[1], D.heightAt(scene, c1[0], c1[1]) ?? world.zref]]),
-        }),
-        el('button', { className: 'small danger', textContent: '✕', title: 'Retirer', onclick: () => removeOverlay(ov) })),
+      el('h3', {}, el('span', { className: 'badge', style: 'background:linear-gradient(135deg,#10b981,#0ea5e9)' }, icon('image')),
+        el('span', { className: 't', textContent: ov.name, title: ov.name }), vis,
+        iconButton('target', '', 'Centrer la vue', () => focusOn([[c0[0], c0[1], D.heightAt(scene, c0[0], c0[1]) ?? world.zref], [c1[0], c1[1], D.heightAt(scene, c1[0], c1[1]) ?? world.zref]]), 'ghost'),
+        iconButton('x', '', 'Retirer', () => removeOverlay(ov), 'ghost danger')),
       el('div', { className: 'row' }, el('label', { textContent: 'Opacité' }), op),
       el('div', { className: 'muted', textContent: `${ov.width} × ${ov.height} px · ${ov.source === 'qgis' ? 'exportée depuis QGIS' : 'ajoutée dans la page'}` }),
     ));
@@ -728,9 +770,9 @@ function askPlacement(name, src) {
         el('label', { textContent: 'X min (ouest)' }), fx0, el('label', { textContent: 'Y min (sud)' }), fy0,
         el('label', { textContent: 'X max (est)' }), fx1, el('label', { textContent: 'Y max (nord)' }), fy1),
       el('div', { className: 'row', style: 'justify-content:flex-end;margin-top:12px' },
-        el('button', { textContent: 'Annuler', onclick: close }),
+        el('button', { className: 'btn ghost', textContent: 'Annuler', onclick: close }),
         el('button', {
-          textContent: 'Cliquer deux coins…',
+          className: 'btn', textContent: 'Cliquer deux coins…',
           onclick: () => {
             $('#modal').style.display = 'none';
             setTool('place-image');
@@ -738,7 +780,7 @@ function askPlacement(name, src) {
           },
         }),
         el('button', {
-          className: 'active', textContent: 'Placer',
+          className: 'btn primary', textContent: 'Placer',
           onclick: async () => {
             const e = [fx0, fy0, fx1, fy1].map((i) => Number(i.value));
             if (e.some((v) => !Number.isFinite(v)) || e[2] <= e[0] || e[3] <= e[1]) { toast('Emprise invalide.'); return; }
@@ -844,6 +886,7 @@ function fillInfo() {
   const tb = $('#info');
   for (const [k, v] of rows) tb.append(el('tr', {}, el('td', { textContent: k }), el('td', { textContent: v })));
   $('#crs').textContent = scene.crs ? `${scene.crs.authid || ''}` : '';
+  $('#subtitle').textContent = [scene.crs && scene.crs.authid, `${scene.buildings.length} bâtiment${scene.buildings.length > 1 ? 's' : ''}`, scene.created].filter(Boolean).join(' · ');
   if (!scene.buildings.length) $('#chk-buildings').disabled = true;
   if (scene.terrain.mask) $('#chk-base').disabled = true;
   if (!scene.texture) $('#chk-texture').disabled = true;
@@ -874,6 +917,12 @@ function bindUi() {
   $('#btn-geojson').onclick = () => { if (!measures.length) toast('Aucune mesure à exporter.'); else exportGeoJSON(); };
   $('#btn-copy-points').onclick = copyPointsCsv;
   $('#btn-save').onclick = savePage;
+  $('#btn-panel').onclick = () => {
+    const c = $('#app').classList.toggle('collapsed');
+    $('#btn-panel').classList.toggle('active', !c);
+    resize();
+  };
+  $('#btn-panel').classList.add('active');
   $('#btn-add-image').onclick = () => $('#file-image').click();
   $('#file-image').onchange = (e) => { onImageFiles([...e.target.files]); e.target.value = ''; };
   $('#exag').oninput = (e) => setExaggeration(Number(e.target.value));

@@ -110,7 +110,7 @@ export class World {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    this.baseMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x8a7a64, side: THREE.DoubleSide }));
+    this.baseMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x6b7280, side: THREE.DoubleSide }));
     this.baseMesh.name = 'socle';
     this.group.add(this.baseMesh);
   }
@@ -145,13 +145,13 @@ export class World {
     if (!geoms.length) return;
     const merged = mergeGeometries(geoms, false);
     merged.computeVertexNormals();
-    this.buildingsMesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ color: 0xf2efe9 }));
+    this.buildingsMesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ color: 0xf7f5f0 }));
     this.buildingsMesh.name = 'batiments';
     this.group.add(this.buildingsMesh);
     // Arêtes pour la lisibilité
     const edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(merged, 30),
-      new THREE.LineBasicMaterial({ color: 0x6b6b6b, transparent: true, opacity: 0.6 }),
+      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.35 }),
     );
     edges.raycast = () => {};
     this.buildingsEdges = edges;
