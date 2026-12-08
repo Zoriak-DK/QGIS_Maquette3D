@@ -1,0 +1,19 @@
+[general]
+name=Maquette 3D HTML
+qgisMinimumVersion=3.28
+qgisMaximumVersion=4.99
+description=Exporte une zone du projet en maquette 3D interactive dans une page HTML autonome, avec prise de coordonnées, mesures et images géoréférencées.
+about=Dessinez une emprise (rectangle, polygone, sélection ou vue courante) : le plugin télécharge le relief, les bâtiments et un fond de carte depuis des sources ouvertes (IGN Géoplateforme en France, AWS Terrain Tiles et OpenStreetMap ailleurs), ou utilise les couches du projet (MNT/MNS, couches visibles, polygones de bâtiments), puis écrit une page HTML unique, sans serveur ni connexion Internet. Dans la page : coordonnées dans le SCR du projet, mesures de longueur (horizontale, 3D, suivant le terrain), de hauteur (dénivelé, pente) et de surface (horizontale, 3D, développée), export GeoJSON, ajout d'images géoréférencées (fichier world .jgw/.pgw/.tfw, emprise ou deux clics) et enregistrement de la page avec ses annotations. Visionneuse basée sur three.js (licence MIT), embarquée dans la page.
+version=1.0.0
+author=Zoriak-DK
+email=noreply@example.com
+homepage=https://github.com/Zoriak-DK/QGIS_Maquette3D
+tracker=https://github.com/Zoriak-DK/QGIS_Maquette3D/issues
+repository=https://github.com/Zoriak-DK/QGIS_Maquette3D
+tags=3d, IGN, OpenStreetMap, RGE ALTI, BD TOPO, html, export, MNT, DEM, relief, maquette, mesure, bâtiments, three.js, web
+category=Web
+icon=icons/icon.svg
+experimental=False
+deprecated=False
+supportsQt6=True
+changelog=1.0.0 : première version.
