@@ -71,9 +71,11 @@ jobs:
           cp LICENSE dist/maquette3d/LICENSE
           (cd dist && zip -r -X "../Maquette3D_HTML_v${version}.zip" maquette3d)
           # Contrôle : le ZIP doit avoir maquette3d/ à la racine, avec __init__.py et metadata.txt
-          unzip -l "Maquette3D_HTML_v${version}.zip" | grep -q ' maquette3d/__init__.py$'
-          unzip -l "Maquette3D_HTML_v${version}.zip" | grep -q ' maquette3d/metadata.txt$'
-          ! unzip -l "Maquette3D_HTML_v${version}.zip" | grep -Eq '__MACOSX|\.zip$'
+          # (liste lue en entier d'abord : « grep -q » en fin de tube ferait échouer unzip avec pipefail)
+          listing="$(unzip -Z1 "Maquette3D_HTML_v${version}.zip")"
+          grep -qx 'maquette3d/__init__.py' <<<"$listing"
+          grep -qx 'maquette3d/metadata.txt' <<<"$listing"
+          if grep -Eq '__MACOSX|\.zip$' <<<"$listing"; then echo "ZIP invalide" >&2; exit 1; fi
       # L'artefact contient directement le dossier maquette3d/ : le fichier téléchargé
       # depuis l'onglet Actions s'installe tel quel dans QGIS (plus de ZIP dans un ZIP).
       - uses: actions/upload-artifact@v4
