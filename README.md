@@ -44,9 +44,12 @@ Raccourcis pendant une mesure : double-clic ou Entrée pour terminer, Retour arr
 
 ## Installation
 
-Téléchargez le ZIP produit par GitHub Actions (onglet **Actions**, dernière exécution réussie, artefact `Maquette3D_HTML_v…`), puis dans QGIS : **Extensions › Installer/Gérer les extensions › Installer depuis un ZIP**.
+1. Téléchargez `Maquette3D_HTML_v….zip` depuis la page **Releases** du dépôt (ou, pour une version de développement, l'artefact `Maquette3D_HTML_v…` de la dernière exécution réussie dans l'onglet **Actions**).
+2. Dans QGIS : **Extensions › Installer/Gérer les extensions › Installer depuis un ZIP**, choisissez ce fichier tel quel.
 
-Ou copiez le dossier `maquette3d` dans le dossier des extensions de votre profil QGIS (`…/profiles/default/python/plugins/`).
+Le ZIP doit contenir le dossier `maquette3d/` à sa racine. Sur Mac, Safari décompresse automatiquement les ZIP téléchargés (option « Ouvrir les fichiers fiables après le téléchargement ») : dans ce cas, ne recompressez pas avec le Finder, qui ajoute un dossier `__MACOSX` gênant ; copiez plutôt le dossier `maquette3d` obtenu dans le dossier des extensions de votre profil QGIS (`~/Library/Application Support/QGIS/QGIS4/profiles/default/python/plugins/`), puis activez l'extension.
+
+Pour publier une version : mettez à jour `version=` dans `maquette3d/metadata.txt`, puis poussez un tag `vX.Y.Z` identique : GitHub Actions crée la release avec le ZIP.
 
 ## Développement
 
