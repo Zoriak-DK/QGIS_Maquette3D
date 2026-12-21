@@ -13,7 +13,7 @@ Menu **Extensions › Maquette 3D › Exporter une maquette 3D en HTML…** (ou 
 3. **Relief** (couches du projet) : choisissez un MNT ou un MNS (n'importe quel raster, reprojeté à la volée si son SCR diffère de celui du projet). Sans raster, le terrain est plat à l'altitude indiquée. La finesse de la grille fixe le nombre de mailles sur le plus grand côté (300 par défaut).
 4. **Drapé** (couches du projet) : les couches visibles de la carte, avec leur style, sont rendues en une image posée sur le relief (2048 px par défaut).
 5. **Bâtiments** (couches du projet, facultatif) : une couche de polygones, un champ de hauteur (ou d'altitude du sommet) et une hauteur par défaut. Les attributs sont conservés et s'affichent en cliquant sur un bâtiment.
-6. **Images géoréférencées** : cochez les couches raster à exporter comme calques séparés, activables et réglables en opacité dans la page.
+6. **Calques de la page** : cochez les couches raster à exporter comme images séparées (activables, opacité réglable) et les couches vecteur à intégrer avec leurs attributs (découpées par l'emprise, reprojetées, 20 000 entités au plus par couche).
 7. **Page** : titre et fichier `.html` de sortie.
 
 ### Sources ouvertes utilisées en ligne
@@ -35,10 +35,17 @@ Le SCR du projet doit être projeté (par exemple Lambert-93, EPSG:2154) : les l
 - **Longueur** : longueur horizontale, 3D et suivant le terrain, dénivelé.
 - **Hauteur** : entre deux points (par exemple pied et toit d'un bâtiment) : ΔZ, distance horizontale et inclinée, pente.
 - **Surface** : surface horizontale, surface 3D du polygone, surface développée du terrain, périmètres.
+- **Profil en long** : tracé de plusieurs segments ; altitudes min et max, dénivelés cumulés positif et négatif, pentes moyenne et maximale, graphique du relief et des toits traversés. Le survol du graphique situe le point sur la maquette.
+- **Intervisibilité** : l'observateur (hauteur de l'œil réglable) voit-il la cible (hauteur réglable) ? Le relief et les bâtiments font obstacle. La ligne de visée est verte jusqu'au premier obstacle puis rouge ; le sol vu ou caché le long de la visée est coloré ; la fiche donne la distance, l'angle de site, l'obstacle et le profil.
+- **Champ de vision** : zones visibles (vert) et masquées (rouge) depuis un point dans un rayon donné, en tenant compte du relief et des bâtiments ; surface et pourcentage visibles.
+- **Volume (cubature)** : volumes de déblai et de remblai du terrain par rapport à une altitude de référence modifiable, dans un polygone.
+- **Pente** : le relevé d'un point donne aussi la pente du terrain et son orientation.
+- **Couches vecteur** : importez des fichiers GeoJSON, KML ou GPX (WGS84, ou SCR de la maquette pour le GeoJSON), ou intégrez-les depuis QGIS. Points, lignes et polygones sont drapés sur le relief ; couleur, étiquettes et extrusion des polygones selon un attribut de hauteur (pour insérer un projet de construction). En mode Naviguer, un clic sur une entité ou un bâtiment affiche ses attributs. Les fichiers peuvent aussi être glissés-déposés sur la maquette.
+- **Soleil et ombres portées** : position réelle du soleil pour une date et une heure (heure de l'ordinateur), ombres du relief et des bâtiments, animation de la journée.
 - **Images géoréférencées** : ajoutez une image (JPEG, PNG, WebP…) avec son fichier de géoréférencement (`.jgw`, `.pgw`, `.tfw`, `.wld`, rotation comprise), par son emprise saisie, ou en cliquant deux coins sur la maquette. Les images sont drapées sur le relief.
 - **Sources** : fiche de référence de chaque donnée utilisée (relief, bâtiments, fond drapé, images) avec producteur, jeu de données, licence, service, résolution, mention à reproduire et date de téléchargement ; bouton pour copier toutes les références.
 - **Affichage** : exagération verticale, drapé, bâtiments, socle, étiquettes, vue de dessus, capture PNG.
-- **Export GeoJSON** des mesures (WGS84, altitude en mètres) et **Enregistrer la page** : télécharge une copie de la page avec les mesures et les images ajoutées.
+- **Export GeoJSON** des mesures et analyses (WGS84, altitude en mètres) et **Enregistrer la page** : télécharge une copie de la page avec les mesures, analyses, images, couches vecteur et réglages du soleil.
 
 Raccourcis pendant une mesure : double-clic ou Entrée pour terminer, Retour arrière pour retirer le dernier point, Échap pour abandonner.
 

@@ -4,6 +4,7 @@ Toutes les coordonnées sont exprimées dans le SCR de sortie (celui du projet).
 """
 
 import base64
+import json
 import math
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -22,6 +23,7 @@ from qgis.core import (
     QgsRasterLayer,
     QgsRasterProjector,
     QgsRectangle,
+    QgsRenderContext,
     QgsUnitTypes,
 )
 from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QSize
@@ -32,6 +34,8 @@ from .html_writer import bilinear, encode_float32, encode_mask, grid_shape
 
 MAX_BUILDING_PARTS = 50000
 MAX_ATTRIBUTES = 12
+MAX_VECTOR_FEATURES = 20000
+MAX_VECTOR_ATTRIBUTES = 30
 
 
 class ExportCanceled(Exception):
@@ -56,6 +60,7 @@ class ExportSettings:
     default_height: float = 6.0
     overlay_layers: list = field(default_factory=list)  # images géoréférencées séparées
     overlay_opacity: float = 0.8
+    vector_layers: list = field(default_factory=list)   # couches vecteur intégrées comme calques
     exaggeration: float = 1.0
     attributions: list = field(default_factory=list)  # mentions des sources de données
     sources: list = field(default_factory=list)       # fiches de référence (voir online_sources.source_entry)
@@ -118,6 +123,15 @@ class Exporter:
             if ov:
                 overlays.append(ov)
 
+        vectors = []
+        for layer in s.vector_layers:
+            self._progress(70, f"Couche vecteur « {layer.name()} »")
+            vec = self.extract_vectors(layer)
+            if vec["features"]:
+                vectors.append(vec)
+            else:
+                self.warnings.append(f"Couche « {layer.name()} » : aucune entité dans l'emprise.")
+
         buildings = []
         if s.buildings_layer is not None:
             self._progress(72, "Extraction des bâtiments")
@@ -147,6 +161,7 @@ class Exporter:
             "texture": texture,
             "buildings": buildings,
             "overlays": overlays,
+            "vectors": vectors,
             "options": {"exaggeration": s.exaggeration},
             "attributions": list(s.attributions),
             "sources": self.sources_with_local_layers(len(buildings)),
@@ -190,6 +205,9 @@ class Exporter:
         for layer in s.overlay_layers:
             sources.append(source_entry("image", layer_info(layer), "Projet QGIS", local,
                                         "Couche raster exportée en image géoréférencée"))
+        for layer in s.vector_layers:
+            sources.append(source_entry("vecteur", layer_info(layer), "Projet QGIS", local,
+                                        "Couche vecteur intégrée comme calque"))
         for x in sources:
             if x["kind"] == "batiments":
                 extra = f"{n_buildings} exporté{'s' if n_buildings > 1 else ''} dans la maquette"
@@ -452,6 +470,111 @@ class Exporter:
             self.warnings.append(
                 f"{missing_height} bâtiment(s) sans hauteur renseignée : hauteur par défaut de {s.default_height} m.")
         return out
+
+
+    # ------------------------------------------------------------------ couches vecteur
+
+    def extract_vectors(self, layer):
+        """Entités d'une couche vecteur découpées par l'emprise, dans le SCR de sortie :
+        {name, color, features: [{type, coords, props}]} (format lu par la visionneuse)."""
+        s = self.s
+        to_out = self._transform(layer.crs())
+        request = QgsFeatureRequest()
+        try:
+            request.setFilterRect(to_out.transformBoundingBox(s.geometry.boundingBox(), first_attr(
+                (Qgis, "TransformDirection.Reverse"), (QgsCoordinateTransform, "ReverseTransform"))))
+        except Exception:  # noqa: BLE001
+            pass
+        names = [f.name() for f in layer.fields()][:MAX_VECTOR_ATTRIBUTES]
+        features = []
+        for feat in layer.getFeatures(request):
+            geom = QgsGeometry(feat.geometry())
+            if geom.isEmpty():
+                continue
+            try:
+                geom.transform(to_out)
+            except Exception:  # noqa: BLE001
+                continue
+            geom = geom.intersection(s.geometry)
+            if geom.isEmpty():
+                continue
+            props = {}
+            for name in names:
+                v = feat.attribute(name)
+                if is_null(v):
+                    continue
+                if isinstance(v, bool):
+                    props[name] = v
+                elif isinstance(v, (int, float)) and math.isfinite(float(v)):
+                    props[name] = v
+                else:
+                    props[name] = str(v)
+            try:
+                gj = json.loads(geom.asJson(2))
+            except Exception:  # noqa: BLE001
+                continue
+            for kind, coords in geojson_parts(gj):
+                features.append({"type": kind, "coords": coords, "props": props})
+            if len(features) >= MAX_VECTOR_FEATURES:
+                self.warnings.append(f"Couche « {layer.name()} » : seules les {MAX_VECTOR_FEATURES} premières "
+                                     "entités sont intégrées.")
+                break
+        return {"name": layer.name(), "color": layer_color(layer), "features": features}
+
+
+def geojson_parts(g):
+    """Éclate une géométrie GeoJSON en parties simples (Point, LineString, Polygon) en 2D.
+    Les anneaux des polygones sont renvoyés sans le point de fermeture."""
+    t = g.get("type") if isinstance(g, dict) else None
+    c = g.get("coordinates") if t else None
+
+    def xy(p):
+        return [round(float(p[0]), 2), round(float(p[1]), 2)]
+
+    def ring(r):
+        pts = [xy(p) for p in r]
+        if len(pts) > 1 and pts[0] == pts[-1]:
+            pts = pts[:-1]
+        return pts
+
+    if t == "Point" and c:
+        yield "Point", xy(c)
+    elif t == "MultiPoint":
+        for p in c or []:
+            yield "Point", xy(p)
+    elif t == "LineString" and c and len(c) >= 2:
+        yield "LineString", [xy(p) for p in c]
+    elif t == "MultiLineString":
+        for line in c or []:
+            if len(line) >= 2:
+                yield "LineString", [xy(p) for p in line]
+    elif t == "Polygon" and c:
+        rings = [ring(r) for r in c if len(r) >= 4]
+        if rings:
+            yield "Polygon", rings
+    elif t == "MultiPolygon":
+        for poly in c or []:
+            rings = [ring(r) for r in poly if len(r) >= 4]
+            if rings:
+                yield "Polygon", rings
+    elif t == "GeometryCollection":
+        for sub in g.get("geometries") or []:
+            yield from geojson_parts(sub)
+
+
+def layer_color(layer):
+    """Couleur principale du style de la couche (symbole unique), ou None."""
+    try:
+        renderer = layer.renderer()
+        symbol = renderer.symbol() if hasattr(renderer, "symbol") else None
+        if symbol is None:
+            symbols = renderer.symbols(QgsRenderContext())
+            symbol = symbols[0] if symbols else None
+        if symbol is not None:
+            return symbol.color().name()
+    except Exception:  # noqa: BLE001
+        pass
+    return None
 
 
 def _to_float(value):

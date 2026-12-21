@@ -89,7 +89,7 @@ aside { position:absolute; top:16px; right:16px; bottom:16px; width:360px; displ
 .card table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
 .card td { padding:2px 0; vertical-align:top; }
 .card td:first-child { color:var(--muted); padding-right:10px; }
-.card td:last-child { text-align:right; font-weight:550; white-space:nowrap; }
+.card td:last-child { text-align:right; font-weight:550; overflow-wrap:anywhere; }
 #info td:last-child { white-space:normal; }
 .card details { margin-top:6px; } .card summary { cursor:pointer; font-size:12px; }
 .badge { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:7px; color:#fff; flex:none; }
@@ -139,6 +139,36 @@ input[type=range] { flex:1; accent-color:var(--accent); }
 #credits { position:absolute; left:18px; top:136px; max-width:340px; font-size:10.5px; color:var(--muted); z-index:2; line-height:1.35; text-shadow:0 1px 0 rgba(255,255,255,.5); }
 #credits:empty { display:none; }
 #hint { position:absolute; left:calc(50% - 188px); transition:left .25s ease; bottom:80px; transform:translateX(-50%); padding:8px 16px; border-radius:999px; font-size:12.5px; display:none; max-width:min(640px, 70vw); text-align:center; z-index:2; }
+#popup { position:absolute; display:none; z-index:4; width:300px; max-height:min(420px, 60vh); overflow:auto; padding:10px 12px; border-radius:14px; }
+#popup h3 { margin:0 0 6px; font-size:13px; font-weight:650; display:flex; align-items:center; gap:6px; }
+#popup h3 .t { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#popup table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+#popup td { padding:2px 0; vertical-align:top; overflow-wrap:anywhere; }
+#popup td:first-child { color:var(--muted); padding-right:10px; white-space:nowrap; }
+#popup td:last-child { text-align:right; font-weight:550; }
+h4.section { display:flex; align-items:center; gap:7px; margin:6px 2px 4px; font-size:12px; font-weight:650; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+h4.section:not(:first-child) { margin-top:18px; padding-top:12px; border-top:1px solid var(--line); }
+h4.section svg.i { width:15px; height:15px; }
+select { font:inherit; color:var(--ink); padding:4px 6px; border:1px solid var(--line); border-radius:8px; background:var(--glass-strong); max-width:130px; }
+input[type=color] { width:34px; height:24px; padding:0 2px; border:1px solid var(--line); border-radius:6px; background:var(--glass-strong); cursor:pointer; }
+input[type=date] { font:inherit; color:var(--ink); padding:4px 6px; border:1px solid var(--line); border-radius:8px; background:var(--glass-strong); }
+.legend { display:flex; gap:14px; margin-top:6px; font-size:12px; color:var(--muted); }
+.legend i { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:5px; vertical-align:-1px; opacity:.8; }
+.chart { margin-top:8px; }
+svg.profile { width:100%; height:auto; display:block; background:var(--soft); border-radius:10px; touch-action:none; cursor:crosshair; }
+svg.profile text { font-size:9px; fill:var(--muted); font-variant-numeric:tabular-nums; }
+svg.profile .grid { stroke:var(--line); stroke-width:1; }
+svg.profile .ground { fill:var(--c); fill-opacity:.18; stroke:none; }
+svg.profile .gline { fill:none; stroke:var(--c); stroke-width:1.8; }
+svg.profile .roof { fill:#94a3b8; fill-opacity:.55; stroke:#64748b; stroke-width:.8; }
+svg.profile .sight { stroke-width:1.8; }
+svg.profile .sight.ok { stroke:#10b981; }
+svg.profile .sight.ko { stroke:#ef4444; stroke-dasharray:4 3; }
+svg.profile .obst { fill:#ef4444; stroke:#fff; stroke-width:1.2; }
+svg.profile .cursor { stroke:var(--ink); stroke-width:1; stroke-dasharray:2 2; }
+.chart-info { font-size:11.5px; margin-top:4px; font-variant-numeric:tabular-nums; }
+#sun-controls.off { opacity:.45; }
+.clock { font-variant-numeric:tabular-nums; min-width:44px; text-align:right; }
 #modal { position:fixed; inset:0; background:rgba(15,23,42,.35); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; z-index:10; }
 #modal .box { padding:20px; width:min(460px, 92vw); background:var(--glass-strong); }
 #modal h2 { margin:0 0 6px; font-size:16px; font-weight:650; }
@@ -149,11 +179,13 @@ input[type=range] { flex:1; accent-color:var(--accent); }
 @keyframes spin { to { transform:rotate(360deg); } }
 
 @media (max-width: 1280px) { #brand { max-width:220px; } }
-@media (max-width: 1150px) { .tb .lab { display:none; } .tb { padding:8px 10px; } }
+@media (max-width: 1720px) { .tb .lab { display:none; } .tb { padding:8px 10px; } }
 @media (max-width: 760px) {
   #brand { display:none; }
   #toolbar, #hint { left:50% !important; }
-  #toolbar { top:10px; bottom:auto; }
+  #toolbar { top:10px; bottom:auto; max-width:calc(100vw - 16px); overflow-x:auto; }
+  .tb { padding:7px; }
+  #popup { width:min(300px, calc(100vw - 20px)); }
   #hint { top:66px; bottom:auto; }
   aside { top:auto; left:10px; right:10px; bottom:10px; width:auto; height:42vh; }
   #app.collapsed aside { transform:translateY(calc(100% + 24px)); }
@@ -189,6 +221,14 @@ input[type=range] { flex:1; accent-color:var(--accent); }
   <symbol id="i-mountain" viewBox="0 0 24 24"><path d="M3 19l6-10 4 6 3-4 5 8z"/></symbol>
   <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V5l8-3v19M12 21V9l8 3v9M2 21h20M7 8h2M7 12h2M7 16h2M15 14h2M15 17h2"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 21V5M19 19v2H6"/></symbol>
+  <symbol id="i-profile" viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M3 16l4-6 4 3 4-7 6 8"/></symbol>
+  <symbol id="i-los" viewBox="0 0 24 24"><circle cx="5" cy="17" r="2"/><path d="M7 16l13-9"/><path d="M14 20l2-6 3 6"/><circle cx="20" cy="6" r="1.5"/></symbol>
+  <symbol id="i-viewshed" viewBox="0 0 24 24"><path d="M12 20L4 6a12 12 0 0116 0z"/><circle cx="12" cy="20" r="1.5"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9l8-5 8 5-8 5z"/><path d="M4 9v6l8 5 8-5V9M12 14v6"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 17l9 5 9-5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
 </svg>
 <div id="app">
@@ -208,6 +248,11 @@ input[type=range] { flex:1; accent-color:var(--accent); }
       <button class="tb" data-tool="length" title="Mesurer une longueur (double-clic ou Entrée pour terminer)"><svg class="i"><use href="#i-ruler"/></svg><span class="lab">Longueur</span></button>
       <button class="tb" data-tool="height" title="Mesurer une hauteur entre deux points"><svg class="i"><use href="#i-height"/></svg><span class="lab">Hauteur</span></button>
       <button class="tb" data-tool="area" title="Mesurer une surface (double-clic ou Entrée pour terminer)"><svg class="i"><use href="#i-area"/></svg><span class="lab">Surface</span></button>
+      <div class="sep"></div>
+      <button class="tb" data-tool="profile" title="Profil en long d'un tracé : altitudes, dénivelés et pentes"><svg class="i"><use href="#i-profile"/></svg><span class="lab">Profil</span></button>
+      <button class="tb" data-tool="los" title="Intervisibilité : l'observateur voit-il la cible ? (relief et bâtiments)"><svg class="i"><use href="#i-los"/></svg><span class="lab">Intervisibilité</span></button>
+      <button class="tb" data-tool="viewshed" title="Champ de vision : zones visibles depuis un point dans un rayon donné"><svg class="i"><use href="#i-viewshed"/></svg><span class="lab">Champ de vision</span></button>
+      <button class="tb" data-tool="volume" title="Cubature : volumes de déblai et de remblai par rapport à une altitude"><svg class="i"><use href="#i-volume"/></svg><span class="lab">Volume</span></button>
     </div>
     <div class="sep"></div>
     <button class="tb icon" id="btn-save" title="Enregistrer la page avec les mesures et les images ajoutées"><svg class="i"><use href="#i-save"/></svg></button>
@@ -215,11 +260,12 @@ input[type=range] { flex:1; accent-color:var(--accent); }
   </nav>
 
   <div id="hint" class="glass"></div>
+  <div id="popup" class="glass"></div>
 
   <aside class="glass">
     <div class="tabs">
       <button data-tab="measures" class="active">Mesures <span class="count" id="count-measures">0</span></button>
-      <button data-tab="images">Images <span class="count" id="count-images">0</span></button>
+      <button data-tab="images">Calques <span class="count" id="count-images">0</span></button>
       <button data-tab="sources">Sources <span class="count" id="count-sources">0</span></button>
       <button data-tab="display">Affichage</button>
     </div>
@@ -234,6 +280,12 @@ input[type=range] { flex:1; accent-color:var(--accent); }
       </div>
     </div>
     <div class="tab" id="tab-images">
+      <h4 class="section"><svg class="i"><use href="#i-layers"/></svg>Couches vecteur</h4>
+      <p class="lead">Ajoutez des points, lignes et polygones (GeoJSON, KML, GPX), en WGS84 ou dans le SCR de la maquette. Les polygones peuvent être extrudés selon un attribut de hauteur. Cliquez une entité en mode Naviguer pour lire ses attributs.</p>
+      <button id="btn-add-vector" class="btn primary" style="width:100%;justify-content:center;padding:9px"><svg class="i"><use href="#i-plus"/></svg>Ajouter une couche vecteur</button>
+      <input type="file" id="file-vector" multiple accept=".geojson,.json,.kml,.gpx,application/geo+json,application/vnd.google-earth.kml+xml,application/gpx+xml" hidden>
+      <div id="vector-list" style="margin-top:10px"></div>
+      <h4 class="section"><svg class="i"><use href="#i-image"/></svg>Images géoréférencées</h4>
       <p class="lead">Drapez une image (JPEG, PNG, WebP…) sur le relief : sélectionnez-la avec son fichier de géoréférencement (<code>.jgw</code>, <code>.pgw</code>, <code>.tfw</code>, <code>.wld</code>), ou placez-la par son emprise ou en cliquant deux coins.</p>
       <button id="btn-add-image" class="btn primary" style="width:100%;justify-content:center;padding:9px"><svg class="i"><use href="#i-plus"/></svg>Ajouter une image</button>
       <input type="file" id="file-image" multiple accept="image/*,.jgw,.jpgw,.pgw,.pngw,.tfw,.tifw,.wld,.gfw,.bpw,.wbw" hidden>
@@ -253,11 +305,22 @@ input[type=range] { flex:1; accent-color:var(--accent); }
         <label class="setting" for="chk-base"><span>Socle</span><span class="switch"><input type="checkbox" id="chk-base" checked><span></span></span></label>
         <label class="setting" for="chk-labels"><span>Étiquettes des mesures</span><span class="switch"><input type="checkbox" id="chk-labels" checked><span></span></span></label>
       </div>
+      <div class="card" id="sun-card">
+        <label class="setting" for="chk-sun"><span style="display:flex;align-items:center;gap:8px"><svg class="i"><use href="#i-sun"/></svg>Soleil et ombres portées</span><span class="switch"><input type="checkbox" id="chk-sun"><span></span></span></label>
+        <div id="sun-controls" class="off">
+          <div class="row"><label for="sun-date">Date</label><input type="date" id="sun-date" style="flex:1"><b id="sun-clock" class="clock">12:00</b></div>
+          <input type="range" id="sun-time" min="0" max="1430" step="10" value="720" style="width:100%">
+          <div class="row" style="justify-content:space-between"><span id="sun-info" class="muted" style="font-size:12px;flex:1"></span>
+            <button id="btn-sun-play" class="btn small"><svg class="i"><use href="#i-play"/></svg>Animer la journée</button></div>
+        </div>
+      </div>
       <button id="btn-png" class="btn" style="width:100%;justify-content:center;margin-bottom:8px"><svg class="i"><use href="#i-camera"/></svg>Capture d'écran PNG</button>
       <div class="card"><h3>Informations</h3><table id="info"></table></div>
       <div class="help">
         <b>Navigation</b> : glisser pour déplacer, clic droit ou <span class="kbd">Ctrl</span> + glisser pour tourner, molette pour zoomer.<br>
-        <b>Mesures</b> : clic pour ajouter un point, double-clic ou <span class="kbd">Entrée</span> pour terminer, <span class="kbd">⌫</span> pour retirer le dernier point, <span class="kbd">Échap</span> pour abandonner.
+        <b>Mesures</b> : clic pour ajouter un point, double-clic ou <span class="kbd">Entrée</span> pour terminer, <span class="kbd">⌫</span> pour retirer le dernier point, <span class="kbd">Échap</span> pour abandonner.<br>
+        <b>Attributs</b> : en mode Naviguer, cliquez un bâtiment ou une entité vecteur.<br>
+        <b>Fichiers</b> : glissez-déposez images et couches vecteur sur la maquette.
       </div>
     </div>
   </aside>
