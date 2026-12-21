@@ -1,5 +1,12 @@
 # Historique
 
+## 1.1.0
+
+- Nouveaux outils d'analyse dans la page : profil en long (graphique synchronisé avec la maquette), intervisibilité entre deux points et champ de vision depuis un point (relief et bâtiments), cubature déblai/remblai, pente et orientation au point relevé.
+- Couches vecteur : import GeoJSON, KML et GPX dans la page (ou glisser-déposer), intégration de couches vecteur de QGIS à l'export, drapé sur le relief, couleurs, étiquettes, extrusion selon un attribut et consultation des attributs par clic (bâtiments compris).
+- Soleil et ombres portées pour une date et une heure, avec animation de la journée.
+- Les images drapées sont éclairées comme le relief.
+
 ## 1.0.0
 
 - Première version : saisie de l'emprise (rectangle, polygone, sélection, vue), relief depuis un MNT/MNS reprojeté à la volée, drapé des couches visibles, bâtiments extrudés, images géoréférencées.

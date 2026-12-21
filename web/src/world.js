@@ -5,7 +5,7 @@
 // stockées restent donc les vraies altitudes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { heightAt, affinePoint } from './data.js';
+import { heightAt, affinePoint, dist2D } from './data.js';
 
 const HYPSO = [
   [0.0, [0.36, 0.55, 0.33]], [0.3, [0.62, 0.72, 0.42]], [0.55, [0.85, 0.78, 0.55]],
@@ -96,6 +96,8 @@ export class World {
     });
     this.terrainMesh = new THREE.Mesh(geo, this.terrainMaterial);
     this.terrainMesh.name = 'terrain';
+    this.terrainMesh.receiveShadow = true;
+    this.terrainMesh.castShadow = true;
     this.group.add(this.terrainMesh);
     if (!s.terrain.mask) this.buildBase();
   }
@@ -169,6 +171,8 @@ export class World {
     merged.computeVertexNormals();
     this.buildingsMesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ color: 0xf7f5f0 }));
     this.buildingsMesh.name = 'batiments';
+    this.buildingsMesh.castShadow = true;
+    this.buildingsMesh.receiveShadow = true;
     this.group.add(this.buildingsMesh);
     // Arêtes pour la lisibilité
     const edges = new THREE.LineSegments(
@@ -193,7 +197,7 @@ export class World {
    * Maillage drapé pour une image géoréférencée.
    * aff : transformation affine pixel -> SCR (convention world file).
    */
-  buildOverlayMesh(texture, aff, width, height, order) {
+  buildOverlayMesh(texture, aff, width, height, order, lit = true) {
     const t = this.scene.terrain;
     // Résolution du maillage : proche de celle du terrain, bornée.
     const c0 = affinePoint(aff, width, height, 0, 0), c1 = affinePoint(aff, width, height, 1, 0);
@@ -227,14 +231,76 @@ export class World {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(idx);
-    const mat = new THREE.MeshBasicMaterial({
+    // Les images sont éclairées comme le relief (ombres portées comprises) ; les résultats
+    // d'analyse restent en couleurs franches.
+    if (lit) geo.computeVertexNormals();
+    const mat = new (lit ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({
       map: texture, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 - 2 * order,
     });
     const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
     mesh.renderOrder = 10 + order;
     mesh.raycast = () => {}; // Les mesures se font sur le terrain et les bâtiments.
     return { mesh, coverage: idx.length / 6, total: nu * nv };
+  }
+
+  /**
+   * Polyligne drapée sur le relief : densifiée au pas du MNT et légèrement rehaussée.
+   * pts : [[X, Y], …]. Renvoie des tronçons de Vector3 (coupés hors de la maquette).
+   */
+  drapeLine(pts, lift = 0) {
+    const t = this.scene.terrain;
+    const step = Math.max(Math.min(t.dx, t.dy) / 2, 1e-6);
+    const parts = [];
+    let cur = [];
+    const push = (X, Y) => {
+      const h = heightAt(this.scene, X, Y);
+      if (h === null) { if (cur.length > 1) parts.push(cur); cur = []; return; }
+      cur.push(this.toLocal(X, Y, h + lift));
+    };
+    for (let i = 0; i < pts.length; i++) {
+      const b = pts[i];
+      if (i === 0) { push(b[0], b[1]); continue; }
+      const a = pts[i - 1];
+      const n = Math.min(Math.max(1, Math.ceil(dist2D(a, b) / step)), 2000);
+      for (let k = 1; k <= n; k++) push(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n);
+    }
+    if (cur.length > 1) parts.push(cur);
+    return parts;
+  }
+
+  /**
+   * Polygones extrudés (projets, bâtiments importés) : la base est posée au point le plus bas
+   * du relief sous le contour. items : [{ rings: [[[X, Y], …], …], height }].
+   */
+  buildExtrusions(items, color, opacity = 0.9) {
+    const geoms = [];
+    for (const it of items) {
+      if (!(it.height > 0) || !it.rings.length || it.rings[0].length < 3) continue;
+      let base = Infinity;
+      for (const p of it.rings[0]) { const h = heightAt(this.scene, p[0], p[1]); if (h !== null) base = Math.min(base, h); }
+      if (!Number.isFinite(base)) continue;
+      const toV = (ring) => {
+        const r = ring.length > 3 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+          ? ring.slice(0, -1) : ring;
+        return r.map(([X, Y]) => new THREE.Vector2(X - this.ox, Y - this.oy));
+      };
+      const shape = new THREE.Shape(toV(it.rings[0]));
+      for (const h of it.rings.slice(1)) if (h.length >= 3) shape.holes.push(new THREE.Path(toV(h)));
+      let g;
+      try { g = new THREE.ExtrudeGeometry(shape, { depth: it.height, bevelEnabled: false, steps: 1 }); } catch (e) { continue; }
+      g.rotateX(-Math.PI / 2);
+      g.translate(0, base - this.zref, 0);
+      g.deleteAttribute('uv');
+      geoms.push(g.index ? g.toNonIndexed() : g);
+    }
+    if (!geoms.length) return null;
+    const merged = mergeGeometries(geoms, false);
+    merged.computeVertexNormals();
+    const mesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ color, transparent: opacity < 1, opacity }));
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    return mesh;
   }
 
   pickables() {

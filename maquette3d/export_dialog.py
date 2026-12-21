@@ -11,6 +11,7 @@ from qgis.core import (
     QgsProject,
     QgsRasterLayer,
     QgsSettings,
+    QgsVectorLayer,
 )
 from qgis.gui import QgsFieldComboBox, QgsFileWidget, QgsMapLayerComboBox, QgsRasterBandComboBox
 from qgis.PyQt.QtCore import Qt, QUrl
@@ -207,13 +208,18 @@ class ExportDialog(QDialog):
         lay.addWidget(self.grp_bld)
 
         # Images géoréférencées
-        box = QGroupBox("5. Images géoréférencées (calques activables dans la page)")
+        box = QGroupBox("5. Calques de la page : images géoréférencées et couches vecteur")
         v = QVBoxLayout(box)
         v.addWidget(QLabel("Couches raster à exporter comme images séparées (plans, photos aériennes…). "
                            "D'autres images pourront être ajoutées directement dans la page."))
         self.lst_overlays = QListWidget()
         self.lst_overlays.setMaximumHeight(110)
         v.addWidget(self.lst_overlays)
+        v.addWidget(QLabel("Couches vecteur à intégrer (points, lignes, polygones avec leurs attributs). "
+                           "Les polygones pourront être extrudés dans la page selon un champ de hauteur."))
+        self.lst_vectors = QListWidget()
+        self.lst_vectors.setMaximumHeight(110)
+        v.addWidget(self.lst_vectors)
         lay.addWidget(box)
 
         # Page
@@ -282,6 +288,17 @@ class ExportDialog(QDialog):
             item.setFlags(ITEM_CHECKABLE | ITEM_ENABLED)
             item.setCheckState(CHECKED if layer.id() in checked else UNCHECKED)
             self.lst_overlays.addItem(item)
+        checked = {self.lst_vectors.item(i).data(USER_ROLE) for i in range(self.lst_vectors.count())
+                   if self.lst_vectors.item(i).checkState() == CHECKED}
+        self.lst_vectors.clear()
+        for layer in self.project.mapLayers().values():
+            if not isinstance(layer, QgsVectorLayer) or not layer.isValid() or not layer.isSpatial():
+                continue
+            item = QListWidgetItem(layer.name())
+            item.setData(USER_ROLE, layer.id())
+            item.setFlags(ITEM_CHECKABLE | ITEM_ENABLED)
+            item.setCheckState(CHECKED if layer.id() in checked else UNCHECKED)
+            self.lst_vectors.addItem(item)
 
     # ------------------------------------------------------------------ emprise
 
@@ -418,6 +435,9 @@ class ExportDialog(QDialog):
         overlay_ids = [self.lst_overlays.item(i).data(USER_ROLE) for i in range(self.lst_overlays.count())
                        if self.lst_overlays.item(i).checkState() == CHECKED]
         overlays = [self.project.mapLayer(i) for i in overlay_ids if self.project.mapLayer(i)]
+        vector_ids = [self.lst_vectors.item(i).data(USER_ROLE) for i in range(self.lst_vectors.count())
+                      if self.lst_vectors.item(i).checkState() == CHECKED]
+        vectors = [self.project.mapLayer(i) for i in vector_ids if self.project.mapLayer(i)]
         dem = self.cmb_dem.currentLayer()
         buildings = self.cmb_bld.currentLayer() if self.grp_bld.isChecked() else None
         return ExportSettings(
@@ -436,6 +456,7 @@ class ExportDialog(QDialog):
             height_is_top_altitude=bool(self.cmb_mode.currentData()),
             default_height=self.spn_height.value(),
             overlay_layers=overlays,
+            vector_layers=vectors,
             exaggeration=self.spn_exag.value(),
         )
 

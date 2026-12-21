@@ -227,5 +227,52 @@ def test_dialog_and_map_tools_smoke(qgs, dem_path):
     dlg.rb_online.setChecked(True)
     assert not dlg.cmb_dem.isEnabled() and dlg.online_box.isEnabled()
     assert settings.crs.authid() == "EPSG:2154"
+    assert settings.vector_layers == []  # aucune couche vecteur cochée par défaut
     PolygonTool(canvas)
     dlg.close()
+
+
+def test_vector_layers_clipped_and_reprojected(qgs, dem_path):
+    """Les couches vecteur sont découpées par l'emprise, reprojetées et gardent leurs attributs."""
+    from maquette3d.exporter import Exporter, geojson_parts
+
+    pts = QgsVectorLayer("Point?crs=EPSG:4326&field=nom:string&field=n:integer", "points", "memory")
+    xf = __import__("qgis.core", fromlist=["QgsCoordinateTransform"]).QgsCoordinateTransform(
+        QgsCoordinateReferenceSystem("EPSG:2154"), QgsCoordinateReferenceSystem("EPSG:4326"), QgsProject.instance())
+    feats = []
+    for nom, x, y in [("dedans", 650300, 6860300), ("dehors", 651500, 6860300)]:
+        f = QgsFeature(pts.fields())
+        f.setGeometry(QgsGeometry.fromPointXY(xf.transform(QgsPointXY(x, y))))
+        f.setAttributes([nom, 3])
+        feats.append(f)
+    pts.dataProvider().addFeatures(feats)
+
+    lines = QgsVectorLayer("LineString?crs=EPSG:2154&field=route:string", "routes", "memory")
+    f = QgsFeature(lines.fields())
+    f.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(650000, 6860400), QgsPointXY(651000, 6860400)]))
+    f.setAttributes(["D1"])
+    lines.dataProvider().addFeatures([f])
+
+    polys = QgsVectorLayer("MultiPolygon?crs=EPSG:2154&field=h:double", "projet", "memory")
+    f = QgsFeature(polys.fields())
+    f.setGeometry(QgsGeometry.fromWkt(
+        "MultiPolygon(((650400 6860400, 650450 6860400, 650450 6860450, 650400 6860450, 650400 6860400)),"
+        "((650600 6860400, 650650 6860400, 650650 6860450, 650600 6860400)))"))
+    f.setAttributes([15.5])
+    polys.dataProvider().addFeatures([f])
+
+    scene = Exporter(_settings(None, drape_layers=[], vector_layers=[pts, lines, polys]), QgsProject.instance()).run()
+    vecs = {v["name"]: v for v in scene["vectors"]}
+    assert len(vecs["points"]["features"]) == 1
+    p = vecs["points"]["features"][0]
+    assert p["type"] == "Point" and p["props"] == {"nom": "dedans", "n": 3}
+    assert abs(p["coords"][0] - 650300) < 0.05 and abs(p["coords"][1] - 6860300) < 0.05
+    line = vecs["routes"]["features"][0]["coords"]
+    assert min(c[0] for c in line) >= 650100 - 0.01 and max(c[0] for c in line) <= 650900 + 0.01
+    poly = vecs["projet"]["features"]
+    assert [x["type"] for x in poly] == ["Polygon", "Polygon"] and poly[0]["props"] == {"h": 15.5}
+    assert poly[0]["coords"][0][0] != poly[0]["coords"][0][-1]  # anneau sans point de fermeture
+    assert vecs["projet"]["color"].startswith("#")
+    assert any(s["kind"] == "vecteur" for s in scene["sources"])
+    assert list(geojson_parts({"type": "GeometryCollection", "geometries": [
+        {"type": "Point", "coordinates": [1, 2]}, {"type": "LineString", "coordinates": [[0, 0]]}]})) == [("Point", [1, 2])]
