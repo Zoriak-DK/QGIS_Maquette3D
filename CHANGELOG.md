@@ -1,5 +1,10 @@
 # Historique
 
+## 1.1.1
+
+- Code mis en conformité avec les contrôles de plugins.qgis.org (Bandit, flake8, Qt6) et option `supportsQt6`, devenue inutile, retirée des métadonnées.
+- Couches vecteur : les entités illisibles sont signalées à la fin de l'export au lieu d'être ignorées en silence.
+
 ## 1.1.0
 
 - Nouveaux outils d'analyse dans la page : profil en long (graphique synchronisé avec la maquette), intervisibilité entre deux points et champ de vision depuis un point (relief et bâtiments), cubature déblai/remblai, pente et orientation au point relevé.

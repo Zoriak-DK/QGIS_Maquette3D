@@ -107,7 +107,8 @@ class ExportDialog(QDialog):
         # Source des données
         box = QGroupBox("Données 3D")
         v = QVBoxLayout(box)
-        self.rb_online = QRadioButton("Télécharger en ligne depuis des sources ouvertes (aucune donnée locale nécessaire)")
+        self.rb_online = QRadioButton(
+            "Télécharger en ligne depuis des sources ouvertes (aucune donnée locale nécessaire)")
         self.rb_local = QRadioButton("Utiliser les couches du projet")
         self.rb_online.setChecked(True)
         v.addWidget(self.rb_online)
@@ -179,7 +180,8 @@ class ExportDialog(QDialog):
         for px in (1024, 2048, 4096, 8192):
             self.cmb_tex.addItem(f"{px} px", px)
         self.cmb_tex.setCurrentIndex(1)
-        self.cmb_tex.setToolTip("Taille de l'image drapée sur le plus grand côté. 4096 px et plus alourdissent la page.")
+        self.cmb_tex.setToolTip(
+            "Taille de l'image drapée sur le plus grand côté. 4096 px et plus alourdissent la page.")
         f.addRow(self.chk_drape)
         f.addRow("Résolution du drapé", self.cmb_tex)
         lay.addWidget(box)
@@ -345,7 +347,7 @@ class ExportDialog(QDialog):
     def _use_selection(self):
         layer = self.iface.activeLayer()
         if layer is None or layer.type() != first_attr((QgsMapLayer, "LayerType.VectorLayer"),
-                                                        (QgsMapLayer, "VectorLayer")) \
+                                                       (QgsMapLayer, "VectorLayer")) \
                 or layer.selectedFeatureCount() == 0:
             QMessageBox.information(self, "Maquette 3D",
                                     "Sélectionnez une ou plusieurs entités dans la couche active.")

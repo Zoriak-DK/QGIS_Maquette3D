@@ -43,7 +43,8 @@ S2_XYZ = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y
 ATTR_IGN = "© IGN – Géoplateforme (Licence Ouverte Etalab 2.0)"
 ATTR_TERRARIUM = "Relief : AWS Terrain Tiles / Mapzen (SRTM, Copernicus DEM, ETOPO1…)"
 ATTR_OSM = "© les contributeurs d'OpenStreetMap (ODbL)"
-ATTR_S2 = "Sentinel-2 cloudless – s2maps.eu par EOX IT Services GmbH (données Copernicus Sentinel 2016 modifiées, CC BY 4.0)"
+ATTR_S2 = ("Sentinel-2 cloudless – s2maps.eu par EOX IT Services GmbH "
+           "(données Copernicus Sentinel 2016 modifiées, CC BY 4.0)")
 
 ETALAB = ("Licence Ouverte Etalab 2.0", "https://www.etalab.gouv.fr/licence-ouverte-open-licence/")
 ODBL = ("Open Database License (ODbL) 1.0", "https://www.openstreetmap.org/copyright")
@@ -296,7 +297,8 @@ class OnlineFetcher:
                     res.buildings_layer = self.osm_buildings()
                     res.attributions.append(ATTR_OSM)
                     res.sources.append(source_entry(
-                        "batiments", "Bâtiments OpenStreetMap (hauteur : height, building:height ou building:levels × 3 m)",
+                        "batiments",
+                        "Bâtiments OpenStreetMap (hauteur : height, building:height ou building:levels × 3 m)",
                         "Contributeurs OpenStreetMap", ODBL, f"API Overpass {OVERPASS_URL}", None,
                         _count_text(res.buildings_layer), ATTR_OSM))
             except DownloadError as exc:

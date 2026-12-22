@@ -4,6 +4,7 @@ Toutes les coordonnées sont exprimées dans le SCR de sortie (celui du projet).
 """
 
 import base64
+import contextlib
 import json
 import math
 from dataclasses import dataclass, field
@@ -27,7 +28,7 @@ from qgis.core import (
     QgsUnitTypes,
 )
 from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, QSize
-from qgis.PyQt.QtGui import QColor, QImage
+from qgis.PyQt.QtGui import QColor
 
 from .compat import first_attr, is_null, polygon_geometry_type
 from .html_writer import bilinear, encode_float32, encode_mask, grid_shape
@@ -193,7 +194,8 @@ class Exporter:
         if s.dem_layer is not None and "relief" not in downloaded:
             res = None
             if hasattr(s.dem_layer, "rasterUnitsPerPixelX"):
-                res = f"{s.dem_layer.rasterUnitsPerPixelX():.2f} × {s.dem_layer.rasterUnitsPerPixelY():.2f} (unités du SCR)"
+                res = (f"{s.dem_layer.rasterUnitsPerPixelX():.2f} × {s.dem_layer.rasterUnitsPerPixelY():.2f} "
+                       "(unités du SCR)")
             sources.append(source_entry("relief", layer_info(s.dem_layer), "Projet QGIS", local, "Couche locale", res))
         if s.buildings_layer is not None and "batiments" not in downloaded:
             sources.append(source_entry("batiments", layer_info(s.buildings_layer), "Projet QGIS", local,
@@ -248,14 +250,13 @@ class Exporter:
             return [float(s.flat_altitude)] * (nx * ny), "Terrain plat"
         layer = s.dem_layer.clone()  # pour régler le rééchantillonnage sans toucher à la couche de l'utilisateur
         provider = layer.dataProvider()
-        try:
+        # Sans effet pour un fournisseur sans rééchantillonnage (WCS…).
+        with contextlib.suppress(Exception):
             bilinear_method = first_attr((QgsRasterDataProvider, "ResamplingMethod.Bilinear"),
                                          (Qgis, "RasterResamplingMethod.Bilinear"))
             provider.enableProviderResampling(True)
             provider.setZoomedInResamplingMethod(bilinear_method)
             provider.setZoomedOutResamplingMethod(bilinear_method)
-        except Exception:  # noqa: BLE001 - fournisseur sans rééchantillonnage (WCS…)
-            pass
         xmin, ymin, xmax, ymax = extent
         dx = (xmax - xmin) / (nx - 1)
         dy = (ymax - ymin) / (ny - 1)
@@ -410,11 +411,10 @@ class Exporter:
         to_out = self._transform(layer.crs())
         bbox = QgsRectangle(*extent)
         request = QgsFeatureRequest()
-        try:
+        # Emprise non reprojetable : toutes les entités sont lues, puis découpées une à une.
+        with contextlib.suppress(Exception):
             request.setFilterRect(to_out.transformBoundingBox(bbox, first_attr(
                 (Qgis, "TransformDirection.Reverse"), (QgsCoordinateTransform, "ReverseTransform"))))
-        except Exception:  # noqa: BLE001
-            pass
         fields = layer.fields()
         field_idx = fields.indexOf(s.height_field) if s.height_field else -1
         attr_names = [f.name() for f in fields][:MAX_ATTRIBUTES]
@@ -471,7 +471,6 @@ class Exporter:
                 f"{missing_height} bâtiment(s) sans hauteur renseignée : hauteur par défaut de {s.default_height} m.")
         return out
 
-
     # ------------------------------------------------------------------ couches vecteur
 
     def extract_vectors(self, layer):
@@ -480,13 +479,13 @@ class Exporter:
         s = self.s
         to_out = self._transform(layer.crs())
         request = QgsFeatureRequest()
-        try:
+        # Emprise non reprojetable : toutes les entités sont lues, puis découpées une à une.
+        with contextlib.suppress(Exception):
             request.setFilterRect(to_out.transformBoundingBox(s.geometry.boundingBox(), first_attr(
                 (Qgis, "TransformDirection.Reverse"), (QgsCoordinateTransform, "ReverseTransform"))))
-        except Exception:  # noqa: BLE001
-            pass
         names = [f.name() for f in layer.fields()][:MAX_VECTOR_ATTRIBUTES]
         features = []
+        skipped = 0
         for feat in layer.getFeatures(request):
             geom = QgsGeometry(feat.geometry())
             if geom.isEmpty():
@@ -494,6 +493,7 @@ class Exporter:
             try:
                 geom.transform(to_out)
             except Exception:  # noqa: BLE001
+                skipped += 1
                 continue
             geom = geom.intersection(s.geometry)
             if geom.isEmpty():
@@ -512,6 +512,7 @@ class Exporter:
             try:
                 gj = json.loads(geom.asJson(2))
             except Exception:  # noqa: BLE001
+                skipped += 1
                 continue
             for kind, coords in geojson_parts(gj):
                 features.append({"type": kind, "coords": coords, "props": props})
@@ -519,6 +520,8 @@ class Exporter:
                 self.warnings.append(f"Couche « {layer.name()} » : seules les {MAX_VECTOR_FEATURES} premières "
                                      "entités sont intégrées.")
                 break
+        if skipped:
+            self.warnings.append(f"Couche « {layer.name()} » : {skipped} entité(s) illisible(s) ignorée(s).")
         return {"name": layer.name(), "color": layer_color(layer), "features": features}
 
 
@@ -564,7 +567,8 @@ def geojson_parts(g):
 
 def layer_color(layer):
     """Couleur principale du style de la couche (symbole unique), ou None."""
-    try:
+    # Style sans symbole exploitable : la visionneuse choisit la couleur.
+    with contextlib.suppress(Exception):
         renderer = layer.renderer()
         symbol = renderer.symbol() if hasattr(renderer, "symbol") else None
         if symbol is None:
@@ -572,8 +576,6 @@ def layer_color(layer):
             symbol = symbols[0] if symbols else None
         if symbol is not None:
             return symbol.color().name()
-    except Exception:  # noqa: BLE001
-        pass
     return None
 
 
