@@ -48,8 +48,27 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: /usr/bin/python3 -m pytest -q tests
 
+  qgis-4:
+    name: Tests QGIS 4 (Qt6)
+    runs-on: ubuntu-24.04
+    container: qgis/qgis:stable
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Installer pytest
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-pytest python3-gdal
+      - name: Tests (vrai QGIS, hors écran)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python3 -m pytest -q tests
+
   build:
-    needs: [viewer, qgis]
+    needs: [viewer, qgis, qgis-4]
     runs-on: ubuntu-latest
     permissions:
       contents: read
