@@ -1,8 +1,28 @@
 # Maquette 3D HTML pour QGIS
 
+*[English description](#english)*
+
 Plugin QGIS qui exporte une zone en **maquette 3D interactive** dans une **page HTML unique** : relief, fond de carte ou orthophoto drapé dessus, bâtiments extrudés et images géoréférencées. Les données 3D sont **téléchargées automatiquement depuis des sources ouvertes** : il suffit de dessiner l'emprise. Les couches du projet peuvent aussi être utilisées. La page s'ouvre dans n'importe quel navigateur récent, sans serveur ni connexion Internet, et peut être envoyée telle quelle par courriel ou déposée sur un partage.
 
 Compatible QGIS 3.28 et suivants, y compris QGIS 4 (Qt6).
+
+## English
+
+**Maquette 3D HTML** is a QGIS plugin that exports an area as an **interactive 3D model in a single HTML page**: terrain, draped basemap or orthophoto, extruded buildings and georeferenced images. Draw an extent and the plugin downloads the 3D data from open sources (IGN in France, AWS Terrain Tiles and OpenStreetMap elsewhere), or uses the layers in your project. The page opens in any recent browser, with no server or Internet connection.
+
+In the HTML page you can:
+
+- read WGS84 coordinates and elevations, and measure lengths, heights, slopes and areas
+- draw elevation profiles, check line of sight, compute viewsheds and cut/fill volumes
+- show sun position and cast shadows for any date and time
+- add vector layers (GeoJSON, KML, GPX) and georeferenced images
+- export measurements as GeoJSON and save the page with your annotations
+
+**Requirements**: QGIS 3.28 or later, including QGIS 4, and a project in a projected CRS.
+
+**Installation**: download the `Maquette3D_HTML_v…` artifact from the latest successful run in the **Actions** tab, then in QGIS open **Plugins › Manage and Install Plugins › Install from ZIP**. The plugin is then in **Plugins › Maquette 3D**.
+
+The plugin interface and the detailed documentation below are in French. License: GPL v2 or later.
 
 ## Dans QGIS
 
