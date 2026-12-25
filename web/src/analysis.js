@@ -2,6 +2,7 @@
 // intervisibilité, champ de vision, cubatures, pente et position du soleil.
 // Fonctions indépendantes de three.js et du DOM (testées avec node --test).
 import { heightAt, pointInPolygon, lonLatAt, dist2D } from './data.js';
+import { tr } from './i18n.js';
 
 const DEG = Math.PI / 180;
 
@@ -245,9 +246,9 @@ export function slopeAspect(scene, X, Y) {
   const gy = zy1 !== null && zy0 !== null ? (zy1 - zy0) / (2 * t.dy) : zy1 !== null ? (zy1 - z) / t.dy : zy0 !== null ? (z - zy0) / t.dy : 0;
   const g = Math.hypot(gx, gy);
   const slope = Math.atan(g) / DEG;
-  if (g < 1e-6) return { slope: 0, percent: 0, aspect: null, dir: 'plat' };
+  if (g < 1e-6) return { slope: 0, percent: 0, aspect: null, dir: tr('plat') };
   const aspect = (Math.atan2(-gx, -gy) / DEG + 360) % 360;
-  return { slope, percent: g * 100, aspect, dir: DIRS[Math.round(aspect / 45) % 8] };
+  return { slope, percent: g * 100, aspect, dir: tr(DIRS[Math.round(aspect / 45) % 8]) };
 }
 
 // ---------------------------------------------------------------- soleil

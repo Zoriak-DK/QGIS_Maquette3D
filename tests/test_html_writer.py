@@ -1,18 +1,12 @@
 import base64
-import importlib.util
 import json
 import math
-import os
 import re
 import struct
 
 import pytest
 
-# Import direct du module, sans passer par le paquet (qui n'a pas besoin de QGIS ici).
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location("html_writer", os.path.join(ROOT, "maquette3d", "html_writer.py"))
-hw = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(hw)
+from maquette3d import html_writer as hw
 
 
 def test_grid_shape_square_cells():

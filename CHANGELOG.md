@@ -1,5 +1,11 @@
 # Historique
 
+## 1.2.0
+
+- Interface en anglais quand QGIS n'est pas en français (*English interface when QGIS is not in French*).
+- La page exportée est dans la même langue que QGIS au moment de l'export : outils, mesures, messages et références des données.
+- Fenêtre d'export : les textes longs passent à la ligne, au lieu d'imposer un défilement horizontal.
+
 ## 1.1.1
 
 - Code mis en conformité avec les contrôles de plugins.qgis.org (Bandit, flake8, Qt6) et option `supportsQt6`, devenue inutile, retirée des métadonnées.

@@ -13,7 +13,6 @@ gdal = pytest.importorskip("osgeo.gdal")
 gdal.UseExceptions()
 
 from qgis.core import (  # noqa: E402
-    QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsFeature,
     QgsGeometry,
@@ -25,14 +24,6 @@ from qgis.core import (  # noqa: E402
 )
 
 X0, Y0, PIX, SIZE = 650000.0, 6860000.0, 5.0, 200  # MNT de 1 km en Lambert-93
-
-
-@pytest.fixture(scope="module")
-def qgs():
-    app = QgsApplication([], False)
-    app.initQgis()
-    yield app
-    QgsProject.instance().clear()
 
 
 @pytest.fixture(scope="module")

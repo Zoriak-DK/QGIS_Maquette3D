@@ -11,6 +11,7 @@ import * as D from './data.js';
 import * as A from './analysis.js';
 import * as V from './vectors.js';
 import { World } from './world.js';
+import { language, setLanguage, tr, translatePage, trn } from './i18n.js';
 
 // Source de la page telle que chargée, capturée avant toute modification du DOM :
 // sert à « Enregistrer la page » avec les mesures et images ajoutées.
@@ -37,6 +38,9 @@ const VISIBLE = '#10b981', HIDDEN = '#ef4444';
 const MIN_PTS = { length: 2, height: 2, area: 3, profile: 2, los: 2, volume: 3, viewshed: 1, point: 1 };
 const AUTO_END = { height: 2, los: 2, viewshed: 1, point: 1 };
 const PREFIX = { point: 'P', length: 'L', height: 'H', area: 'S', profile: 'PR', los: 'V', viewshed: 'CV', volume: 'VOL' };
+// Initiales anglaises des mesures (« S » désigne déjà le sud dans les coordonnées).
+const PREFIX_EN = { ...PREFIX, area: 'A', profile: 'PR', los: 'LS', viewshed: 'VS' };
+const prefix = (type) => (language() === 'en' ? PREFIX_EN : PREFIX)[type];
 const SVGNS = 'http://www.w3.org/2000/svg';
 function icon(name) {
   const svg = document.createElementNS(SVGNS, 'svg');
@@ -113,11 +117,13 @@ function toast(msg, ms = 2200) {
 // ---------------------------------------------------------------- initialisation
 
 function init() {
+  setLanguage(document.documentElement.lang);
+  translatePage(document.body);
   let raw;
   try {
     raw = JSON.parse($('#m3d-scene').textContent);
   } catch (e) {
-    document.body.textContent = 'Données de la maquette illisibles : ' + e.message;
+    document.body.textContent = tr('Données de la maquette illisibles : {error}', { error: e.message });
     return;
   }
   scene = D.decodeScene(raw);
@@ -306,7 +312,7 @@ function onPointerUp(ev) {
   if (isRepeat) return;
   const r = renderer.domElement.getBoundingClientRect();
   const hit = pickAt(ev.clientX - r.left, ev.clientY - r.top);
-  if (!hit) { toast('Cliquez sur la maquette (terrain ou bâtiment).'); return; }
+  if (!hit) { toast(tr('Cliquez sur la maquette (terrain ou bâtiment).')); return; }
   addPoint(hit.pt, hit.building);
 }
 
@@ -319,7 +325,7 @@ function setTool(name) {
   document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('active', b.dataset.tool === name));
   view.classList.toggle('picking', name !== 'nav');
   const hint = $('#hint');
-  hint.textContent = HINTS[name] || '';
+  hint.textContent = tr(HINTS[name] || '');
   hint.style.display = HINTS[name] ? 'block' : 'none';
   $('#app').classList.toggle('picking-hint', !!HINTS[name]);
   if (name !== 'nav') { showTab('measures'); closePopup(); }
@@ -328,7 +334,7 @@ function setTool(name) {
 
 function newMeasure(type) {
   counters[type] = (counters[type] || 0) + 1;
-  const m = { id: nextId++, type, name: `${PREFIX[type]}${counters[type]}`, pts: [], visible: true, color: COLORS[type] };
+  const m = { id: nextId++, type, name: `${prefix(type)}${counters[type]}`, pts: [], visible: true, color: COLORS[type] };
   if (type === 'los' || type === 'viewshed') m.params = { ...params };
   return m;
 }
@@ -391,7 +397,7 @@ function commit(m) {
   }
   if (m.type === 'viewshed' && !m.res) {
     // Laisse le navigateur afficher le message avant le calcul (une seconde environ).
-    toast('Calcul du champ de vision…', 1500);
+    toast(tr('Calcul du champ de vision…'), 1500);
     setTimeout(() => { analyse(m); commit(m); }, 40);
     return;
   }
@@ -411,84 +417,85 @@ function results(m, preview = null) {
     const p = pts[0];
     const ll = D.lonLatAt(scene, p[0], p[1]);
     if (ll) {
-      out.push(['Latitude', D.fmtLat(ll[1])], ['Longitude', D.fmtLon(ll[0])]);
-      out.push(['Lat. (DMS)', D.toDMS(ll[1], 'N', 'S')], ['Lon. (DMS)', D.toDMS(ll[0], 'E', 'O')]);
+      out.push([tr('Latitude'), D.fmtLat(ll[1])], [tr('Longitude'), D.fmtLon(ll[0])]);
+      out.push([tr('Lat. (DMS)'), D.toDMS(ll[1], tr('N'), tr('S'))], [tr('Lon. (DMS)'), D.toDMS(ll[0], tr('E'), tr('O'))]);
     } else {
       out.push(['X', D.fmt(p[0], 3)], ['Y', D.fmt(p[1], 3)]);
     }
-    out.push(['Altitude', D.fmtAlt(p[2])]);
+    out.push([tr('Altitude'), D.fmtAlt(p[2])]);
     const g = D.heightAt(scene, p[0], p[1]);
-    if (g !== null && Math.abs(p[2] - g) > 0.05) out.push(['Hauteur / terrain', D.fmtLength(p[2] - g)]);
+    if (g !== null && Math.abs(p[2] - g) > 0.05) out.push([tr('Hauteur / terrain'), D.fmtLength(p[2] - g)]);
     const sa = A.slopeAspect(scene, p[0], p[1]);
-    if (sa) out.push(['Pente du terrain', sa.aspect === null ? '0 % (plat)' : `${sa.percent.toFixed(1)} % (${sa.slope.toFixed(1)}°), orientée ${sa.dir}`]);
+    if (sa) out.push([tr('Pente du terrain'), sa.aspect === null ? tr('0 % (plat)')
+      : tr('{percent} % ({slope}°), orientée {dir}', { percent: sa.percent.toFixed(1), slope: sa.slope.toFixed(1), dir: sa.dir })]);
   } else if (m.type === 'length') {
     if (pts.length < 2) return out;
     const L = D.polylineLengths(scene, pts);
-    out.push(['Longueur horizontale', D.fmtLength(L.length2d)]);
-    out.push(['Longueur 3D (segments)', D.fmtLength(L.length3d)]);
-    out.push(['Longueur suivant le terrain', D.fmtLength(L.lengthTerrain)]);
-    out.push(['Dénivelé début → fin', D.fmtLength(pts[pts.length - 1][2] - pts[0][2])]);
-    out.push(['Sommets', String(pts.length)]);
+    out.push([tr('Longueur horizontale'), D.fmtLength(L.length2d)]);
+    out.push([tr('Longueur 3D (segments)'), D.fmtLength(L.length3d)]);
+    out.push([tr('Longueur suivant le terrain'), D.fmtLength(L.lengthTerrain)]);
+    out.push([tr('Dénivelé début → fin'), D.fmtLength(pts[pts.length - 1][2] - pts[0][2])]);
+    out.push([tr('Sommets'), String(pts.length)]);
   } else if (m.type === 'height') {
     if (pts.length < 2) return out;
     const [a, b] = pts;
     const dz = b[2] - a[2], dh = D.dist2D(a, b);
-    out.push(['Hauteur (ΔZ)', D.fmtLength(Math.abs(dz))]);
-    out.push(['Distance horizontale', D.fmtLength(dh)]);
-    out.push(['Distance inclinée', D.fmtLength(D.dist3D(a, b))]);
+    out.push([tr('Hauteur (ΔZ)'), D.fmtLength(Math.abs(dz))]);
+    out.push([tr('Distance horizontale'), D.fmtLength(dh)]);
+    out.push([tr('Distance inclinée'), D.fmtLength(D.dist3D(a, b))]);
     if (dh > 1e-6) {
-      out.push(['Pente', `${(100 * Math.abs(dz) / dh).toFixed(1)} % (${(Math.atan2(Math.abs(dz), dh) * 180 / Math.PI).toFixed(1)}°)`]);
+      out.push([tr('Pente'), `${(100 * Math.abs(dz) / dh).toFixed(1)} % (${(Math.atan2(Math.abs(dz), dh) * 180 / Math.PI).toFixed(1)}°)`]);
     }
-    out.push(['Altitude basse / haute', `${D.fmt(Math.min(a[2], b[2]))} / ${D.fmt(Math.max(a[2], b[2]))} m`]);
+    out.push([tr('Altitude basse / haute'), `${D.fmt(Math.min(a[2], b[2]))} / ${D.fmt(Math.max(a[2], b[2]))} m`]);
   } else if (m.type === 'area') {
     if (pts.length < 3) return out;
-    out.push(['Surface horizontale', D.fmtArea(D.areaPlanimetric(pts))]);
-    out.push(['Surface 3D (plan des sommets)', D.fmtArea(D.area3D(pts))]);
-    out.push(['Surface développée du terrain', D.fmtArea(D.areaTerrain(scene, pts))]);
-    out.push(['Périmètre horizontal', D.fmtLength(D.perimeter(pts, D.dist2D))]);
-    out.push(['Périmètre 3D', D.fmtLength(D.perimeter(pts, D.dist3D))]);
+    out.push([tr('Surface horizontale'), D.fmtArea(D.areaPlanimetric(pts))]);
+    out.push([tr('Surface 3D (plan des sommets)'), D.fmtArea(D.area3D(pts))]);
+    out.push([tr('Surface développée du terrain'), D.fmtArea(D.areaTerrain(scene, pts))]);
+    out.push([tr('Périmètre horizontal'), D.fmtLength(D.perimeter(pts, D.dist2D))]);
+    out.push([tr('Périmètre 3D'), D.fmtLength(D.perimeter(pts, D.dist3D))]);
   } else if (m.type === 'profile') {
     if (pts.length < 2) return out;
     const r = resOf(m, pts);
-    out.push(['Longueur horizontale', D.fmtLength(r.length)]);
+    out.push([tr('Longueur horizontale'), D.fmtLength(r.length)]);
     if (Number.isFinite(r.min)) {
-      out.push(['Altitude min / max', `${D.fmt(r.min)} / ${D.fmt(r.max)} m`]);
-      out.push(['Dénivelé cumulé', `+${D.fmt(r.gain)} m / −${D.fmt(r.loss)} m`]);
-      out.push(['Pente moyenne', fmtSlope(r.slopeMean)]);
-      out.push(['Pente maximale', fmtSlope(r.slopeMax)]);
+      out.push([tr('Altitude min / max'), `${D.fmt(r.min)} / ${D.fmt(r.max)} m`]);
+      out.push([tr('Dénivelé cumulé'), `+${D.fmt(r.gain)} m / −${D.fmt(r.loss)} m`]);
+      out.push([tr('Pente moyenne'), fmtSlope(r.slopeMean)]);
+      out.push([tr('Pente maximale'), fmtSlope(r.slopeMax)]);
     }
   } else if (m.type === 'los') {
     if (pts.length < 2) return out;
     const r = resOf(m, pts), p = m.params || params;
-    out.push(['Cible', r.visible ? 'Visible' : 'Masquée']);
+    out.push([tr('Cible'), r.visible ? tr('Visible') : tr('Masquée')]);
     if (r.obstacle) {
-      out.push(['Premier obstacle', `à ${D.fmtLength(r.obstacle.d)} de l'observateur`]);
-      out.push(['Dépassement de la visée', D.fmtLength(r.obstacle.above)]);
-      out.push(['Altitude de l\'obstacle', D.fmtAlt(r.obstacle.pt[2])]);
+      out.push([tr('Premier obstacle'), tr('à {distance} de l\'observateur', { distance: D.fmtLength(r.obstacle.d) })]);
+      out.push([tr('Dépassement de la visée'), D.fmtLength(r.obstacle.above)]);
+      out.push([tr('Altitude de l\'obstacle'), D.fmtAlt(r.obstacle.pt[2])]);
     }
-    out.push(['Distance horizontale', D.fmtLength(r.distance)]);
-    out.push(['Distance de visée', D.fmtLength(r.distance3d)]);
-    out.push(['Angle de site', `${r.angle >= 0 ? '+' : ''}${r.angle.toFixed(2)}°`]);
-    out.push(['Œil / cible', `${D.fmt(r.eye[2])} m / ${D.fmt(r.tgt[2])} m (+${D.fmt(p.observer)} / +${D.fmt(p.target)} m)`]);
+    out.push([tr('Distance horizontale'), D.fmtLength(r.distance)]);
+    out.push([tr('Distance de visée'), D.fmtLength(r.distance3d)]);
+    out.push([tr('Angle de site'), `${r.angle >= 0 ? '+' : ''}${r.angle.toFixed(2)}°`]);
+    out.push([tr('Œil / cible'), `${D.fmt(r.eye[2])} m / ${D.fmt(r.tgt[2])} m (+${D.fmt(p.observer)} / +${D.fmt(p.target)} m)`]);
   } else if (m.type === 'viewshed') {
     const r = resOf(m, pts), p = m.params || params;
-    out.push(['Observateur', pointText(pts[0])]);
-    out.push(['Hauteurs œil / cible', `+${D.fmt(p.observer)} m / +${D.fmt(p.target)} m`]);
-    out.push(['Rayon', D.fmtLength(p.radius)]);
+    out.push([tr('Observateur'), pointText(pts[0])]);
+    out.push([tr('Hauteurs œil / cible'), `+${D.fmt(p.observer)} m / +${D.fmt(p.target)} m`]);
+    out.push([tr('Rayon'), D.fmtLength(p.radius)]);
     if (r && r.totalArea) {
-      out.push(['Surface visible', `${D.fmtArea(r.visibleArea)} (${(100 * r.visibleArea / r.totalArea).toFixed(1)} %)`]);
-      out.push(['Surface analysée', D.fmtArea(r.totalArea)]);
-    } else out.push(['Résultat', 'Hors de la maquette']);
+      out.push([tr('Surface visible'), `${D.fmtArea(r.visibleArea)} (${(100 * r.visibleArea / r.totalArea).toFixed(1)} %)`]);
+      out.push([tr('Surface analysée'), D.fmtArea(r.totalArea)]);
+    } else out.push([tr('Résultat'), tr('Hors de la maquette')]);
   } else if (m.type === 'volume') {
     if (pts.length < 3) return out;
-    out.push(['Surface horizontale', D.fmtArea(D.areaPlanimetric(pts))]);
-    if (preview) { out.push(['Volumes', 'calculés à la fin de la saisie']); return out; }
+    out.push([tr('Surface horizontale'), D.fmtArea(D.areaPlanimetric(pts))]);
+    if (preview) { out.push([tr('Volumes'), tr('calculés à la fin de la saisie')]); return out; }
     const r = resOf(m, pts);
-    out.push(['Altitude de référence', D.fmtAlt(m.ref)]);
-    out.push(['Déblai (terrain au-dessus)', fmtVolume(r.cut)]);
-    out.push(['Remblai (terrain au-dessous)', fmtVolume(r.fill)]);
-    out.push(['Bilan déblai − remblai', fmtVolume(r.cut - r.fill)]);
-    if (r.mean !== null) out.push(['Altitude moyenne du terrain', D.fmtAlt(r.mean)]);
+    out.push([tr('Altitude de référence'), D.fmtAlt(m.ref)]);
+    out.push([tr('Déblai (terrain au-dessus)'), fmtVolume(r.cut)]);
+    out.push([tr('Remblai (terrain au-dessous)'), fmtVolume(r.fill)]);
+    out.push([tr('Bilan déblai − remblai'), fmtVolume(r.cut - r.fill)]);
+    if (r.mean !== null) out.push([tr('Altitude moyenne du terrain'), D.fmtAlt(r.mean)]);
   }
   return out;
 }
@@ -500,7 +507,7 @@ function fmtSlope(g) {
 function fmtVolume(v) {
   if (!Number.isFinite(v)) return '—';
   const u = D.unit() === 'm' ? 'm³' : `${D.unit()}³`;
-  return `${v.toLocaleString('fr-FR', { maximumFractionDigits: v < 100 ? 2 : 0 })} ${u}`;
+  return `${v.toLocaleString(tr('fr-FR'), { maximumFractionDigits: v < 100 ? 2 : 0 })} ${u}`;
 }
 
 /** Résultat d'une analyse : mis en cache pour une mesure terminée, recalculé pour l'aperçu. */
@@ -654,7 +661,7 @@ function redrawMeasure(m) {
       g.add(makeLine([...ring, ring[0]], color, true));
       const r = resOf(m, m.pts);
       const c = L.reduce((sum, v) => sum.add(v), new THREE.Vector3()).multiplyScalar(1 / L.length);
-      g.add(makeLabel(`${m.name} · déblai ${fmtVolume(r.cut)} · remblai ${fmtVolume(r.fill)}`, c, true, m.color));
+      g.add(makeLabel(tr('{name} · déblai {cut} · remblai {fill}', { name: m.name, cut: fmtVolume(r.cut), fill: fmtVolume(r.fill) }), c, true, m.color));
     }
   }
   invalidate();
@@ -699,7 +706,7 @@ function drawLos(m, g, pts) {
     const mk = new THREE.Points(geo, new THREE.PointsMaterial({ size: 13, sizeAttenuation: false, map: dot(), color: red, alphaTest: 0.3, depthTest: false, transparent: true }));
     mk.renderOrder = 1002; mk.raycast = () => {};
     g.add(mk);
-    g.add(makeLabel('Obstacle', ob, false));
+    g.add(makeLabel(tr('Obstacle'), ob, false));
   }
   // Partie du sol vue (vert) ou cachée (rouge) le long de la visée.
   const lf = lift();
@@ -712,7 +719,7 @@ function drawLos(m, g, pts) {
     C.push(c, c);
   }
   if (P.length) g.add(makeColorLine(P, C, true));
-  g.add(makeLabel(`${m.name} · ${r.visible ? 'cible visible' : 'cible masquée'}`, tgt, true, r.visible ? VISIBLE : HIDDEN));
+  g.add(makeLabel(`${m.name} · ${r.visible ? tr('cible visible') : tr('cible masquée')}`, tgt, true, r.visible ? VISIBLE : HIDDEN));
 }
 
 function drawViewshed(m, g, O) {
@@ -773,13 +780,13 @@ function paramInput(key, label, min, step) {
 function optionsCard() {
   if (tool !== 'los' && tool !== 'viewshed') return null;
   const grid = el('div', { className: 'grid2' },
-    ...paramInput('observer', 'Hauteur de l\'œil (m)', 0, 0.1),
-    ...paramInput('target', 'Hauteur de la cible (m)', 0, 0.1));
-  if (tool === 'viewshed') grid.append(...paramInput('radius', 'Rayon d\'analyse (m)', 1, 10));
+    ...paramInput('observer', tr('Hauteur de l\'œil (m)'), 0, 0.1),
+    ...paramInput('target', tr('Hauteur de la cible (m)'), 0, 0.1));
+  if (tool === 'viewshed') grid.append(...paramInput('radius', tr('Rayon d\'analyse (m)'), 1, 10));
   return el('div', { className: 'card' },
-    el('h3', {}, badge(tool), el('span', { className: 't', textContent: `${TOOL_NAMES[tool]} : paramètres` })),
+    el('h3', {}, badge(tool), el('span', { className: 't', textContent: tr('{tool} : paramètres', { tool: tr(TOOL_NAMES[tool]) }) })),
     grid,
-    el('div', { className: 'muted', style: 'margin-top:6px;font-size:12px', textContent: 'Hauteurs au-dessus du sol ou du toit cliqué. Le relief et les bâtiments font obstacle.' }));
+    el('div', { className: 'muted', style: 'margin-top:6px;font-size:12px', textContent: tr('Hauteurs au-dessus du sol ou du toit cliqué. Le relief et les bâtiments font obstacle.') }));
 }
 
 function renderCurrent() {
@@ -792,13 +799,13 @@ function renderCurrent() {
   const rows = results(current, preview);
   const card = el('div', { className: 'card current' },
     el('h3', {}, badge(current.type),
-      el('span', { className: 't', textContent: `${TOOL_NAMES[current.type]} en cours (${current.pts.length} point${current.pts.length > 1 ? 's' : ''})` })),
-    rows.length ? resultTable(rows) : el('div', { className: 'muted', textContent: 'Cliquez sur la maquette…' }),
+      el('span', { className: 't', textContent: trn(current.pts.length, '{tool} en cours ({n} point)', '{tool} en cours ({n} points)', { tool: tr(TOOL_NAMES[current.type]) }) })),
+    rows.length ? resultTable(rows) : el('div', { className: 'muted', textContent: tr('Cliquez sur la maquette…') }),
   );
   const btns = el('div', { className: 'row' });
-  if (!AUTO_END[current.type]) btns.append(el('button', { className: 'btn small primary', textContent: 'Terminer', onclick: finishCurrent }));
-  btns.append(el('button', { className: 'btn small', textContent: 'Retirer le dernier point', onclick: undoPoint }));
-  btns.append(el('button', { className: 'btn small ghost danger', textContent: 'Abandonner', onclick: cancelCurrent }));
+  if (!AUTO_END[current.type]) btns.append(el('button', { className: 'btn small primary', textContent: tr('Terminer'), onclick: finishCurrent }));
+  btns.append(el('button', { className: 'btn small', textContent: tr('Retirer le dernier point'), onclick: undoPoint }));
+  btns.append(el('button', { className: 'btn small ghost danger', textContent: tr('Abandonner'), onclick: cancelCurrent }));
   card.append(btns);
   box.append(card);
 }
@@ -816,30 +823,30 @@ function renderList() {
   box.innerHTML = '';
   $('#count-measures').textContent = String(measures.length);
   if (!measures.length && !current) {
-    box.append(emptyState('ruler', 'Aucune mesure pour l\'instant. Choisissez un outil dans la barre d\'outils puis cliquez sur la maquette.'));
+    box.append(emptyState('ruler', tr('Aucune mesure pour l\'instant. Choisissez un outil dans la barre d\'outils puis cliquez sur la maquette.')));
     return;
   }
   for (const m of [...measures].reverse()) {
-    const name = el('span', { className: 't', textContent: `${m.name} · ${TOOL_NAMES[m.type]}`, title: 'Double-cliquer pour renommer' });
+    const name = el('span', { className: 't', textContent: `${m.name} · ${tr(TOOL_NAMES[m.type])}`, title: tr('Double-cliquer pour renommer') });
     name.ondblclick = () => {
-      const n = prompt('Nom de la mesure', m.name);
+      const n = prompt(tr('Nom de la mesure'), m.name);
       if (n) { m.name = n; redrawMeasure(m); renderList(); }
     };
-    const vis = el('input', { type: 'checkbox', checked: m.visible, title: 'Afficher / masquer' });
+    const vis = el('input', { type: 'checkbox', checked: m.visible, title: tr('Afficher / masquer') });
     vis.onchange = () => { m.visible = vis.checked; if (m.obj) m.obj.visible = m.visible; invalidate(); };
     const actions = [name, vis];
     if (m.type === 'point') {
-      actions.push(iconButton('copy', '', 'Copier X Y Z',
+      actions.push(iconButton('copy', '', tr('Copier X Y Z'),
         () => copy(pointText(m.pts[0])), 'ghost'));
     }
-    actions.push(iconButton('target', '', 'Centrer la vue', () => focusOn(m.pts), 'ghost'));
-    actions.push(iconButton('x', '', 'Supprimer', () => deleteMeasure(m), 'ghost danger'));
+    actions.push(iconButton('target', '', tr('Centrer la vue'), () => focusOn(m.pts), 'ghost'));
+    actions.push(iconButton('x', '', tr('Supprimer'), () => deleteMeasure(m), 'ghost danger'));
     const card = el('div', { className: 'card' },
       el('h3', {}, badge(m.type), ...actions),
       resultTable(results(m)),
     );
     if (m.type === 'profile' || m.type === 'los') card.append(profileChart(m));
-    if (m.type === 'viewshed') card.append(legend([[VISIBLE, 'visible'], [HIDDEN, 'masqué']]));
+    if (m.type === 'viewshed') card.append(legend([[VISIBLE, tr('visible')], [HIDDEN, tr('masqué')]]));
     if (m.type === 'volume') {
       const inp = el('input', { type: 'number', step: 0.1, value: m.ref, style: 'width:110px' });
       inp.onchange = () => {
@@ -847,10 +854,10 @@ function renderList() {
         if (!Number.isFinite(v)) { inp.value = m.ref; return; }
         m.ref = v; m.res = null; redrawMeasure(m); renderList();
       };
-      card.append(el('div', { className: 'row' }, el('label', { textContent: 'Altitude de référence (m)' }), inp));
+      card.append(el('div', { className: 'row' }, el('label', { textContent: tr('Altitude de référence (m)') }), inp));
     }
     if (m.attrs && Object.keys(m.attrs).length) {
-      const det = el('details', {}, el('summary', { className: 'muted', textContent: 'Attributs du bâtiment' }),
+      const det = el('details', {}, el('summary', { className: 'muted', textContent: tr('Attributs du bâtiment') }),
         resultTable(Object.entries(m.attrs).map(([k, v]) => [k, String(v)])));
       card.append(det);
     }
@@ -915,7 +922,7 @@ function profileChart(m) {
   }
   const cursor = svg('line', { y1: pt, y2: H - pb, class: 'cursor', visibility: 'hidden' });
   root.append(cursor);
-  const info = el('div', { className: 'chart-info muted', textContent: 'Survolez le profil pour situer un point sur la maquette.' });
+  const info = el('div', { className: 'chart-info muted', textContent: tr('Survolez le profil pour situer un point sur la maquette.') });
   root.addEventListener('pointermove', (e) => {
     const b = root.getBoundingClientRect();
     const d = D0 + ((e.clientX - b.left) / b.width * W - pl) / (W - pl - pr) * (D1 - D0);
@@ -923,7 +930,8 @@ function profileChart(m) {
     for (const x of S) if (Math.abs(x.d - d) < Math.abs(best.d - d)) best = x;
     cursor.setAttribute('x1', X(best.d)); cursor.setAttribute('x2', X(best.d)); cursor.setAttribute('visibility', 'visible');
     const z = best.surface ?? best.terrain;
-    info.textContent = `${D.fmtLength(best.d)} · sol ${D.fmtAlt(best.terrain)}${best.surface - best.terrain > 0.5 ? ` · toit ${D.fmtAlt(best.surface)}` : ''}`;
+    info.textContent = [D.fmtLength(best.d), tr('sol {alt}', { alt: D.fmtAlt(best.terrain) }),
+      ...(best.surface - best.terrain > 0.5 ? [tr('toit {alt}', { alt: D.fmtAlt(best.surface) })] : [])].join(' · ');
     showCursor([best.x, best.y, z]);
   });
   root.addEventListener('pointerleave', () => { cursor.setAttribute('visibility', 'hidden'); showCursor(null); });
@@ -966,11 +974,11 @@ function focusOn(pts) {
 async function copy(text) {
   try {
     await navigator.clipboard.writeText(text);
-    toast('Copié dans le presse-papiers');
+    toast(tr('Copié dans le presse-papiers'));
   } catch (e) {
     const ta = el('textarea', { value: text });
     document.body.append(ta); ta.select();
-    try { document.execCommand('copy'); toast('Copié dans le presse-papiers'); } catch (e2) { prompt('Copiez le texte :', text); }
+    try { document.execCommand('copy'); toast(tr('Copié dans le presse-papiers')); } catch (e2) { prompt(tr('Copiez le texte :'), text); }
     ta.remove();
   }
 }
@@ -982,7 +990,7 @@ function download(name, blob) {
 }
 
 function safeName(s) {
-  return (s || 'maquette').replace(/[^\p{L}\p{N}_ -]+/gu, '').trim().replace(/\s+/g, '_') || 'maquette';
+  return (s || tr('maquette')).replace(/[^\p{L}\p{N}_ -]+/gu, '').trim().replace(/\s+/g, '_') || tr('maquette');
 }
 
 /** Texte copié pour un point : « lat, lon, altitude m » (WGS84), ou X Y Z sans grille WGS84. */
@@ -1006,26 +1014,26 @@ function exportGeoJSON() {
     if (m.type === 'point' || m.type === 'viewshed') geometry = { type: 'Point', coordinates: pts[0] };
     else if (m.type === 'area' || m.type === 'volume') geometry = { type: 'Polygon', coordinates: [[...pts, pts[0]]] };
     else geometry = { type: 'LineString', coordinates: pts };
-    const properties = { nom: m.name, type: TOOL_NAMES[m.type] };
+    const properties = { [tr('nom')]: m.name, type: tr(TOOL_NAMES[m.type]) };
     for (const [k, v] of results(m)) properties[k] = v;
-    if (m.attrs) properties.attributs_batiment = m.attrs;
+    if (m.attrs) properties[tr('attributs_batiment')] = m.attrs;
     return { type: 'Feature', geometry, properties };
   });
-  const fc = { type: 'FeatureCollection', name: scene.title || 'mesures', features: feats };
+  const fc = { type: 'FeatureCollection', name: scene.title || tr('mesures'), features: feats };
   const auth = scene.crs && scene.crs.authid;
   if (!wgs84 && auth && /^EPSG:\d+$/i.test(auth)) fc.crs = { type: 'name', properties: { name: `urn:ogc:def:crs:EPSG::${auth.split(':')[1]}` } };
-  download(`${safeName(scene.title)}_mesures.geojson`, new Blob([JSON.stringify(fc, null, 2)], { type: 'application/geo+json' }));
+  download(`${safeName(scene.title)}_${tr('mesures')}.geojson`, new Blob([JSON.stringify(fc, null, 2)], { type: 'application/geo+json' }));
 }
 
 function copyPointsCsv() {
   const pts = measures.filter((m) => m.type === 'point');
-  if (!pts.length) { toast('Aucun point relevé.'); return; }
+  if (!pts.length) { toast(tr('Aucun point relevé.')); return; }
   const lines = scene.geo
-    ? ['nom;latitude;longitude;altitude_m', ...pts.map((m) => {
+    ? [tr('nom;latitude;longitude;altitude_m'), ...pts.map((m) => {
       const ll = D.lonLatAt(scene, m.pts[0][0], m.pts[0][1]);
       return `${m.name};${ll[1].toFixed(7)};${ll[0].toFixed(7)};${m.pts[0][2].toFixed(2)}`;
     })]
-    : ['nom;X;Y;Z', ...pts.map((m) => `${m.name};${m.pts[0][0].toFixed(3)};${m.pts[0][1].toFixed(3)};${m.pts[0][2].toFixed(2)}`)];
+    : [tr('nom;X;Y;Z'), ...pts.map((m) => `${m.name};${m.pts[0][0].toFixed(3)};${m.pts[0][1].toFixed(3)};${m.pts[0][2].toFixed(2)}`)];
   copy(lines.join('\n'));
 }
 
@@ -1035,7 +1043,7 @@ function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Image illisible'));
+    img.onerror = () => reject(new Error(tr('Image illisible')));
     img.src = src;
   });
 }
@@ -1068,7 +1076,7 @@ async function addOverlay(o) {
   overlays.push(ov);
   renderImages();
   invalidate();
-  if (built.coverage === 0) toast(`« ${ov.name} » est en dehors de l'emprise de la maquette.`, 4000);
+  if (built.coverage === 0) toast(tr('« {name} » est en dehors de l\'emprise de la maquette.', { name: ov.name }), 4000);
   return ov;
 }
 
@@ -1085,7 +1093,7 @@ function renderImages() {
   const box = $('#image-list');
   box.innerHTML = '';
   $('#count-images').textContent = String(overlays.length + vectors.length);
-  if (!overlays.length) { box.append(emptyState('image', 'Aucune image géoréférencée.')); return; }
+  if (!overlays.length) { box.append(emptyState('image', tr('Aucune image géoréférencée.'))); return; }
   for (const ov of [...overlays].reverse()) {
     const vis = el('input', { type: 'checkbox', checked: ov.visible });
     vis.onchange = () => { ov.visible = vis.checked; ov.mesh.visible = ov.visible; invalidate(); };
@@ -1095,10 +1103,10 @@ function renderImages() {
     box.append(el('div', { className: 'card' },
       el('h3', {}, el('span', { className: 'badge', style: 'background:linear-gradient(135deg,#10b981,#0ea5e9)' }, icon('image')),
         el('span', { className: 't', textContent: ov.name, title: ov.name }), vis,
-        iconButton('target', '', 'Centrer la vue', () => focusOn([[c0[0], c0[1], D.heightAt(scene, c0[0], c0[1]) ?? world.zref], [c1[0], c1[1], D.heightAt(scene, c1[0], c1[1]) ?? world.zref]]), 'ghost'),
-        iconButton('x', '', 'Retirer', () => removeOverlay(ov), 'ghost danger')),
-      el('div', { className: 'row' }, el('label', { textContent: 'Opacité' }), op),
-      el('div', { className: 'muted', textContent: `${ov.width} × ${ov.height} px · ${ov.source === 'qgis' ? 'exportée depuis QGIS' : 'ajoutée dans la page'}` }),
+        iconButton('target', '', tr('Centrer la vue'), () => focusOn([[c0[0], c0[1], D.heightAt(scene, c0[0], c0[1]) ?? world.zref], [c1[0], c1[1], D.heightAt(scene, c1[0], c1[1]) ?? world.zref]]), 'ghost'),
+        iconButton('x', '', tr('Retirer'), () => removeOverlay(ov), 'ghost danger')),
+      el('div', { className: 'row' }, el('label', { textContent: tr('Opacité') }), op),
+      el('div', { className: 'muted', textContent: `${ov.width} × ${ov.height} px · ${ov.source === 'qgis' ? tr('exportée depuis QGIS') : tr('ajoutée dans la page')}` }),
     ));
   }
 }
@@ -1122,14 +1130,14 @@ async function onImageFiles(files) {
     if (WORLD_EXT.test(f.name)) worlds[f.name.replace(/\.[^.]+$/, '').toLowerCase()] = f;
     else images.push(f);
   }
-  if (!images.length) { toast('Sélectionnez aussi le fichier image.'); return; }
+  if (!images.length) { toast(tr('Sélectionnez aussi le fichier image.')); return; }
   for (const f of images) {
     let src;
     try {
       src = await readFile(f, false);
       await loadImage(src);
     } catch (e) {
-      toast(`Image « ${f.name} » illisible par le navigateur (les GeoTIFF ne sont pas pris en charge : exportez-la en JPEG ou PNG avec un fichier .jgw/.pgw).`, 6000);
+      toast(tr('Image « {name} » illisible par le navigateur (les GeoTIFF ne sont pas pris en charge : exportez-la en JPEG ou PNG avec un fichier .jgw/.pgw).', { name: f.name }), 6000);
       continue;
     }
     const wf = worlds[f.name.replace(/\.[^.]+$/, '').toLowerCase()];
@@ -1160,15 +1168,15 @@ function askPlacement(name, src) {
       showTab('images');
     };
     box.append(
-      el('h2', { textContent: `Placer « ${name} »` }),
-      el('p', { className: 'muted', textContent: 'Aucun fichier de géoréférencement trouvé. Indiquez l\'emprise de l\'image dans le SCR du projet, ou cliquez deux coins sur la maquette.' }),
+      el('h2', { textContent: tr('Placer « {name} »', { name }) }),
+      el('p', { className: 'muted', textContent: tr('Aucun fichier de géoréférencement trouvé. Indiquez l\'emprise de l\'image dans le SCR du projet, ou cliquez deux coins sur la maquette.') }),
       el('div', { className: 'grid2' },
-        el('label', { textContent: 'X min (ouest)' }), fx0, el('label', { textContent: 'Y min (sud)' }), fy0,
-        el('label', { textContent: 'X max (est)' }), fx1, el('label', { textContent: 'Y max (nord)' }), fy1),
+        el('label', { textContent: tr('X min (ouest)') }), fx0, el('label', { textContent: tr('Y min (sud)') }), fy0,
+        el('label', { textContent: tr('X max (est)') }), fx1, el('label', { textContent: tr('Y max (nord)') }), fy1),
       el('div', { className: 'row', style: 'justify-content:flex-end;margin-top:12px' },
-        el('button', { className: 'btn ghost', textContent: 'Annuler', onclick: close }),
+        el('button', { className: 'btn ghost', textContent: tr('Annuler'), onclick: close }),
         el('button', {
-          className: 'btn', textContent: 'Cliquer deux coins…',
+          className: 'btn', textContent: tr('Cliquer deux coins…'),
           onclick: () => {
             $('#modal').style.display = 'none';
             setTool('place-image');
@@ -1176,10 +1184,10 @@ function askPlacement(name, src) {
           },
         }),
         el('button', {
-          className: 'btn primary', textContent: 'Placer',
+          className: 'btn primary', textContent: tr('Placer'),
           onclick: async () => {
             const e = [fx0, fy0, fx1, fy1].map((i) => Number(i.value));
-            if (e.some((v) => !Number.isFinite(v)) || e[2] <= e[0] || e[3] <= e[1]) { toast('Emprise invalide.'); return; }
+            if (e.some((v) => !Number.isFinite(v)) || e[2] <= e[0] || e[3] <= e[1]) { toast(tr('Emprise invalide.')); return; }
             $('#modal').style.display = 'none';
             await place(e);
             resolve();
@@ -1336,10 +1344,10 @@ function vectorSummary(lay) {
   const n = { Point: 0, LineString: 0, Polygon: 0 };
   for (const f of lay.features) n[f.type]++;
   const parts = [];
-  if (n.Point) parts.push(`${n.Point} point${n.Point > 1 ? 's' : ''}`);
-  if (n.LineString) parts.push(`${n.LineString} ligne${n.LineString > 1 ? 's' : ''}`);
-  if (n.Polygon) parts.push(`${n.Polygon} polygone${n.Polygon > 1 ? 's' : ''}`);
-  return parts.join(' · ') || 'vide';
+  if (n.Point) parts.push(trn(n.Point, '{n} point', '{n} points'));
+  if (n.LineString) parts.push(trn(n.LineString, '{n} ligne', '{n} lignes'));
+  if (n.Polygon) parts.push(trn(n.Polygon, '{n} polygone', '{n} polygones'));
+  return parts.join(' · ') || tr('vide');
 }
 
 function focusFeatures(features) {
@@ -1363,31 +1371,31 @@ function renderVectors() {
   if (!box) return;
   box.innerHTML = '';
   $('#count-images').textContent = String(overlays.length + vectors.length);
-  if (!vectors.length) { box.append(emptyState('layers', 'Aucune couche vecteur.')); return; }
+  if (!vectors.length) { box.append(emptyState('layers', tr('Aucune couche vecteur.'))); return; }
   for (const lay of [...vectors].reverse()) {
-    const vis = el('input', { type: 'checkbox', checked: lay.visible, title: 'Afficher / masquer' });
+    const vis = el('input', { type: 'checkbox', checked: lay.visible, title: tr('Afficher / masquer') });
     vis.onchange = () => { lay.visible = vis.checked; lay.obj.visible = lay.visible; invalidate(); };
-    const col = el('input', { type: 'color', value: lay.color, title: 'Couleur' });
+    const col = el('input', { type: 'color', value: lay.color, title: tr('Couleur') });
     col.oninput = () => { lay.color = col.value; sw.style.background = lay.color; };
     col.onchange = () => rebuildVector(lay);
     const sw = el('span', { className: 'badge', style: `background:${lay.color}` }, icon('layers'));
     const card = el('div', { className: 'card' },
       el('h3', {}, sw, el('span', { className: 't', textContent: lay.name, title: lay.name }), vis,
-        iconButton('target', '', 'Centrer la vue', () => focusFeatures(lay.features), 'ghost'),
-        iconButton('x', '', 'Retirer', () => removeVector(lay), 'ghost danger')),
-      el('div', { className: 'muted', textContent: `${vectorSummary(lay)} · ${lay.source === 'qgis' ? 'exportée depuis QGIS' : 'importée dans la page'}` }),
+        iconButton('target', '', tr('Centrer la vue'), () => focusFeatures(lay.features), 'ghost'),
+        iconButton('x', '', tr('Retirer'), () => removeVector(lay), 'ghost danger')),
+      el('div', { className: 'muted', textContent: `${vectorSummary(lay)} · ${lay.source === 'qgis' ? tr('exportée depuis QGIS') : tr('importée dans la page')}` }),
     );
-    const row = el('div', { className: 'row' }, el('label', { textContent: 'Couleur' }), col);
+    const row = el('div', { className: 'row' }, el('label', { textContent: tr('Couleur') }), col);
     const fields = V.numericFields(lay.features);
     if (fields.length) {
-      row.append(el('label', { textContent: 'Extrusion' }), select([['', 'aucune'], ...fields.map((f) => [f, f])], lay.extrude,
+      row.append(el('label', { textContent: tr('Extrusion') }), select([['', tr('aucune')], ...fields.map((f) => [f, f])], lay.extrude,
         (v) => { lay.extrude = v; rebuildVector(lay); }));
     }
     card.append(row);
     const pointKeys = [...new Set(lay.features.filter((f) => f.type === 'Point').flatMap((f) => Object.keys(f.props || {})))];
     if (pointKeys.length) {
-      card.append(el('div', { className: 'row' }, el('label', { textContent: 'Étiquettes' }),
-        select([['', 'aucune'], ...pointKeys.map((k) => [k, k])], lay.label, (v) => { lay.label = v; rebuildVector(lay); })));
+      card.append(el('div', { className: 'row' }, el('label', { textContent: tr('Étiquettes') }),
+        select([['', tr('aucune')], ...pointKeys.map((k) => [k, k])], lay.label, (v) => { lay.label = v; rebuildVector(lay); })));
     }
     box.append(card);
   }
@@ -1396,18 +1404,19 @@ function renderVectors() {
 function importVectorText(name, text) {
   try {
     const { features, epsg } = V.parseVectorText(name, text);
-    if (!features.length) throw new Error('aucune entité trouvée.');
+    if (!features.length) throw new Error(tr('aucune entité trouvée.'));
     const mode = V.detectCrs(scene, features, epsg);
-    if (mode === 'wgs84' && !scene.geo) throw new Error('cette maquette n\'a pas de grille WGS84 : fournissez la couche dans le SCR de la maquette.');
+    if (mode === 'wgs84' && !scene.geo) throw new Error(tr('cette maquette n\'a pas de grille WGS84 : fournissez la couche dans le SCR de la maquette.'));
     const r = V.toScene(scene, features, mode);
-    if (!r.features.length) throw new Error('aucune entité dans l\'emprise de la maquette.');
+    if (!r.features.length) throw new Error(tr('aucune entité dans l\'emprise de la maquette.'));
     const lay = addVectorLayer({ name, features: r.features });
     const skipped = r.outside + r.failed;
-    toast(`« ${name} » : ${r.features.length} entité${r.features.length > 1 ? 's' : ''} ajoutée${r.features.length > 1 ? 's' : ''}${skipped ? `, ${skipped} hors de l'emprise` : ''}.`, 3500);
+    const added = trn(r.features.length, '« {name} » : {n} entité ajoutée', '« {name} » : {n} entités ajoutées', { name });
+    toast(`${added}${skipped ? tr(', {n} hors de l\'emprise', { n: skipped }) : ''}.`, 3500);
     showTab('images');
     return lay;
   } catch (e) {
-    toast(`« ${name} » : ${e.message}`, 6000);
+    toast(tr('« {name} » : {error}', { name, error: e.message }), 6000);
     return null;
   }
 }
@@ -1433,10 +1442,10 @@ function showPopup(x, y, title, props, color) {
   p.innerHTML = '';
   const entries = Object.entries(props || {});
   const head = el('h3', {}, el('span', { className: 'badge', style: `background:${color}` }, icon('layers')),
-    el('span', { className: 't', textContent: title }), iconButton('x', '', 'Fermer', closePopup, 'ghost'));
+    el('span', { className: 't', textContent: title }), iconButton('x', '', tr('Fermer'), closePopup, 'ghost'));
   p.append(head, entries.length
     ? resultTable(entries.slice(0, 60).map(([k, v]) => [k, String(v)]))
-    : el('div', { className: 'muted', textContent: 'Aucun attribut.' }));
+    : el('div', { className: 'muted', textContent: tr('Aucun attribut.') }));
   p.style.display = 'block';
   const r = view.getBoundingClientRect();
   const w = p.offsetWidth, h = p.offsetHeight;
@@ -1458,7 +1467,7 @@ function identifyAt(ev) {
     if (f) { showPopup(x, y, lay.name, f.props, lay.color); return; }
   }
   if (hit.building && hit.building.attributes && Object.keys(hit.building.attributes).length) {
-    showPopup(x, y, 'Bâtiment', { hauteur: `${D.fmt(Number(hit.building.height))} m`, ...hit.building.attributes }, '#64748b');
+    showPopup(x, y, tr('Bâtiment'), { [tr('hauteur')]: `${D.fmt(Number(hit.building.height))} m`, ...hit.building.attributes }, '#64748b');
     return;
   }
   closePopup();
@@ -1477,7 +1486,7 @@ function initSun() {
   $('#sun-time').value = String(Math.round((now.getHours() * 60 + now.getMinutes()) / 10) * 10);
   if (!sunCenter) {
     $('#chk-sun').disabled = true;
-    $('#sun-info').textContent = 'Position du soleil indisponible : la maquette n\'a pas de grille WGS84.';
+    $('#sun-info').textContent = tr('Position du soleil indisponible : la maquette n\'a pas de grille WGS84.');
   }
   updateSun();
 }
@@ -1510,11 +1519,13 @@ function updateSun() {
   const [y, mo, d] = $('#sun-date').value.split('-').map(Number);
   const date = new Date(y, (mo || 1) - 1, d || 1, hh, mm);
   const pos = A.sunPosition(date, sunCenter[1], sunCenter[0]);
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'heure de l\'ordinateur';
-  $('#sun-info').textContent = `Hauteur ${pos.elevation.toFixed(1)}° · azimut ${pos.azimuth.toFixed(1)}° · heure locale (${tz})`;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tr('heure de l\'ordinateur');
+  $('#sun-info').textContent = tr('Hauteur {elevation}° · azimut {azimuth}° · heure locale ({tz})', {
+    elevation: pos.elevation.toFixed(1), azimuth: pos.azimuth.toFixed(1), tz,
+  });
   if (pos.elevation <= 0) {
     sunLight.castShadow = false; sunLight.intensity = 0; hemi.intensity = 0.55;
-    $('#sun-info').textContent += ' · soleil couché';
+    $('#sun-info').textContent += tr(' · soleil couché');
     invalidate();
     return;
   }
@@ -1547,11 +1558,11 @@ function toggleSunAnimation() {
   const btn = $('#btn-sun-play');
   if (sunTimer) {
     clearInterval(sunTimer); sunTimer = null;
-    btn.replaceChildren(icon('play'), 'Animer la journée');
+    btn.replaceChildren(icon('play'), tr('Animer la journée'));
     return;
   }
   if (!sunOn) { sunOn = true; $('#chk-sun').checked = true; }
-  btn.replaceChildren(icon('pause'), 'Arrêter');
+  btn.replaceChildren(icon('pause'), tr('Arrêter'));
   sunTimer = setInterval(() => {
     const t = (Number($('#sun-time').value) + 10) % 1440;
     $('#sun-time').value = String(t);
@@ -1585,10 +1596,10 @@ function savePage() {
   if (current) finishCurrent();
   const json = JSON.stringify(annotationsState()).replace(/</g, '\\u003c');
   const re = /(<script type="application\/json" id="m3d-annotations">)[\s\S]*?(<\/script>)/;
-  if (!re.test(PAGE_SOURCE)) { toast('Impossible d\'enregistrer cette page.'); return; }
+  if (!re.test(PAGE_SOURCE)) { toast(tr('Impossible d\'enregistrer cette page.')); return; }
   const html = PAGE_SOURCE.replace(re, (_, a, b) => a + json + b);
   download(`${safeName(scene.title)}.html`, new Blob([html], { type: 'text/html' }));
-  toast('Page enregistrée avec les mesures et les images ajoutées.', 3000);
+  toast(tr('Page enregistrée avec les mesures et les images ajoutées.'), 3000);
 }
 
 function restoreAnnotations() {
@@ -1669,13 +1680,13 @@ const SOURCE_KINDS = {
 
 function sourceRows(src) {
   return [
-    ['Producteur', src.producer],
-    ['Licence', src.licence, src.licence_url],
-    ['Service / origine', src.service],
-    ['Résolution', src.resolution],
-    ['Détails', src.details],
-    ['Mention à reproduire', src.attribution],
-    [src.licence_url ? 'Téléchargé le' : 'Exporté le', src.date],
+    [tr('Producteur'), src.producer],
+    [tr('Licence'), src.licence, src.licence_url],
+    [tr('Service / origine'), src.service],
+    [tr('Résolution'), src.resolution],
+    [tr('Détails'), src.details],
+    [tr('Mention à reproduire'), src.attribution],
+    [src.licence_url ? tr('Téléchargé le') : tr('Exporté le'), src.date],
   ].filter((r) => r[1]);
 }
 
@@ -1686,7 +1697,7 @@ function renderSources() {
   box.innerHTML = '';
   if (!list.length) {
     box.append(emptyState('book', scene.attributions && scene.attributions.length
-      ? scene.attributions.join(' · ') : 'Aucune référence enregistrée pour cette maquette.'));
+      ? scene.attributions.join(' · ') : tr('Aucune référence enregistrée pour cette maquette.')));
     $('#btn-copy-sources').disabled = true;
     return;
   }
@@ -1702,17 +1713,17 @@ function renderSources() {
     const b = el('span', { className: 'badge', style: `background:${bg}` });
     b.append(icon(ic));
     box.append(el('div', { className: 'card' },
-      el('h3', {}, b, el('span', { className: 't', textContent: label })),
+      el('h3', {}, b, el('span', { className: 't', textContent: tr(label) })),
       el('div', { className: 'sub', textContent: src.name }),
       kv));
   }
 }
 
 function sourcesText() {
-  const lines = [`Références des données — ${scene.title || 'Maquette 3D'}`, ''];
+  const lines = [tr('Références des données — {title}', { title: scene.title || tr('Maquette 3D') }), ''];
   for (const src of scene.sources || []) {
-    lines.push(`${(SOURCE_KINDS[src.kind] || ['Donnée'])[0]} : ${src.name}`);
-    for (const [k, v, url] of sourceRows(src)) lines.push(`  ${k} : ${v}${url ? ` (${url})` : ''}`);
+    lines.push(tr('{key} : {value}', { key: tr((SOURCE_KINDS[src.kind] || ['Donnée'])[0]), value: src.name }));
+    for (const [k, v, url] of sourceRows(src)) lines.push(`  ${tr('{key} : {value}', { key: k, value: v })}${url ? ` (${url})` : ''}`);
     lines.push('');
   }
   return lines.join('\n');
@@ -1721,15 +1732,15 @@ function sourcesText() {
 function fillInfo() {
   const t = scene.terrain, [xmin, ymin, xmax, ymax] = scene.extent;
   const rows = [
-    ['SCR', scene.crs ? `${scene.crs.authid || ''} ${scene.crs.description ? '— ' + scene.crs.description : ''}` : '—'],
-    ['Emprise X', `${D.fmt(xmin)} → ${D.fmt(xmax)}`],
-    ['Emprise Y', `${D.fmt(ymin)} → ${D.fmt(ymax)}`],
-    ['Altitudes', `${D.fmt(t.zmin)} → ${D.fmt(t.zmax)}`],
-    ['Grille du MNT', `${t.nx} × ${t.ny} nœuds, pas ${D.fmt(t.dx)} × ${D.fmt(t.dy)}`],
-    ['Source du relief', scene.terrain.source || '—'],
-    ['Bâtiments', String(scene.buildings.length)],
-    ...(scene.attributions && scene.attributions.length ? [['Sources', scene.attributions.join(' · ')]] : []),
-    ['Export', scene.created || '—'],
+    [tr('SCR'), scene.crs ? `${scene.crs.authid || ''} ${scene.crs.description ? '— ' + scene.crs.description : ''}` : '—'],
+    [tr('Emprise X'), `${D.fmt(xmin)} → ${D.fmt(xmax)}`],
+    [tr('Emprise Y'), `${D.fmt(ymin)} → ${D.fmt(ymax)}`],
+    [tr('Altitudes'), `${D.fmt(t.zmin)} → ${D.fmt(t.zmax)}`],
+    [tr('Grille du MNT'), tr('{nx} × {ny} nœuds, pas {dx} × {dy}', { nx: t.nx, ny: t.ny, dx: D.fmt(t.dx), dy: D.fmt(t.dy) })],
+    [tr('Source du relief'), scene.terrain.source || '—'],
+    [tr('Bâtiments'), String(scene.buildings.length)],
+    ...(scene.attributions && scene.attributions.length ? [[tr('Sources'), scene.attributions.join(' · ')]] : []),
+    [tr('Export'), scene.created || '—'],
   ];
   if (scene.attributions && scene.attributions.length) $('#credits').textContent = scene.attributions.join(' · ');
   renderSources();
@@ -1737,7 +1748,7 @@ function fillInfo() {
   for (const [k, v] of rows) tb.append(el('tr', {}, el('td', { textContent: k }), el('td', { textContent: v })));
   $('#crs').textContent = scene.geo ? 'WGS84' : (scene.crs ? `${scene.crs.authid || ''}` : '');
   if (scene.geo) { $('#lx').textContent = 'LAT'; $('#ly').textContent = 'LON'; }
-  $('#subtitle').textContent = [scene.crs && scene.crs.authid, `${scene.buildings.length} bâtiment${scene.buildings.length > 1 ? 's' : ''}`, scene.created].filter(Boolean).join(' · ');
+  $('#subtitle').textContent = [scene.crs && scene.crs.authid, trn(scene.buildings.length, '{n} bâtiment', '{n} bâtiments'), scene.created].filter(Boolean).join(' · ');
   if (!scene.buildings.length) $('#chk-buildings').disabled = true;
   if (scene.terrain.mask) $('#chk-base').disabled = true;
   if (!scene.texture) $('#chk-texture').disabled = true;
@@ -1759,13 +1770,13 @@ function bindUi() {
     else if (e.key === 'Backspace') { e.preventDefault(); undoPoint(); }
   });
   $('#btn-clear').onclick = () => {
-    if (!measures.length || !confirm('Effacer toutes les mesures ?')) return;
+    if (!measures.length || !confirm(tr('Effacer toutes les mesures ?'))) return;
     for (const m of measures) removeObjects(m);
     measures = []; window.__m3d.measures = measures;
     counters = { ...ZERO_COUNTERS };
     renderList(); invalidate();
   };
-  $('#btn-geojson').onclick = () => { if (!measures.length) toast('Aucune mesure à exporter.'); else exportGeoJSON(); };
+  $('#btn-geojson').onclick = () => { if (!measures.length) toast(tr('Aucune mesure à exporter.')); else exportGeoJSON(); };
   $('#btn-copy-points').onclick = copyPointsCsv;
   $('#btn-copy-sources').onclick = () => copy(sourcesText());
   $('#btn-save').onclick = savePage;

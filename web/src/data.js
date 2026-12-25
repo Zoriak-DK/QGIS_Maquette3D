@@ -1,6 +1,8 @@
 // Lecture des données de la maquette embarquées dans la page et fonctions
 // géométriques indépendantes de three.js (testables, réutilisées par les outils).
 
+import { tr } from './i18n.js';
+
 export function base64ToBytes(b64) {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -81,8 +83,8 @@ export function lonLatAt(scene, X, Y) {
   return [lerp(g.lon), lerp(g.lat)];
 }
 
-export function fmtLat(v) { return Number.isFinite(v) ? `${Math.abs(v).toFixed(6)}° ${v >= 0 ? 'N' : 'S'}` : '—'; }
-export function fmtLon(v) { return Number.isFinite(v) ? `${Math.abs(v).toFixed(6)}° ${v >= 0 ? 'E' : 'O'}` : '—'; }
+export function fmtLat(v) { return Number.isFinite(v) ? `${Math.abs(v).toFixed(6)}° ${v >= 0 ? tr('N') : tr('S')}` : '—'; }
+export function fmtLon(v) { return Number.isFinite(v) ? `${Math.abs(v).toFixed(6)}° ${v >= 0 ? tr('E') : tr('O')}` : '—'; }
 
 /** Degrés décimaux -> degrés, minutes, secondes (ex. 48°51'23.81" N). */
 export function toDMS(v, pos, neg) {
@@ -202,7 +204,7 @@ function triArea(a, b, c) {
 export function parseWorldFile(text) {
   const v = text.split(/\s+/).filter(Boolean).map(Number);
   if (v.length < 6 || v.slice(0, 6).some((n) => !Number.isFinite(n))) {
-    throw new Error('Fichier de géoréférencement invalide (6 nombres attendus).');
+    throw new Error(tr('Fichier de géoréférencement invalide (6 nombres attendus).'));
   }
   const [A, D, B, E, C, F] = v;
   return { A, B, C, D, E, F };

@@ -4,7 +4,7 @@
 
 Plugin QGIS qui exporte une zone en **maquette 3D interactive** dans une **page HTML unique** : relief, fond de carte ou orthophoto drapé dessus, bâtiments extrudés et images géoréférencées. Les données 3D sont **téléchargées automatiquement depuis des sources ouvertes** : il suffit de dessiner l'emprise. Les couches du projet peuvent aussi être utilisées. La page s'ouvre dans n'importe quel navigateur récent, sans serveur ni connexion Internet, et peut être envoyée telle quelle par courriel ou déposée sur un partage.
 
-Compatible QGIS 3.28 et suivants, y compris QGIS 4 (Qt6).
+Compatible QGIS 3.28 et suivants, y compris QGIS 4 (Qt6). L'interface suit la langue de QGIS : en français si QGIS est en français, en anglais pour toutes les autres langues. La page exportée prend la langue de QGIS au moment de l'export.
 
 ## English
 
@@ -20,9 +20,9 @@ In the HTML page you can:
 
 **Requirements**: QGIS 3.28 or later, including QGIS 4, and a project in a projected CRS.
 
-**Installation**: download the `Maquette3D_HTML_v…` artifact from the latest successful run in the **Actions** tab, then in QGIS open **Plugins › Manage and Install Plugins › Install from ZIP**. The plugin is then in **Plugins › Maquette 3D**.
+**Installation**: download the `Maquette3D_HTML_v…` artifact from the latest successful run in the **Actions** tab, then in QGIS open **Plugins › Manage and Install Plugins › Install from ZIP**. The plugin is then in **Plugins › 3D Model HTML**.
 
-The plugin interface and the detailed documentation below are in French. License: GPL v2 or later.
+The interface and the exported page follow the QGIS language: French if QGIS is in French, English otherwise. The detailed documentation below is in French. License: GPL v2 or later.
 
 ## Dans QGIS
 
@@ -107,6 +107,8 @@ npm run build
 ```
 
 Tests Python : `python3 -m pytest tests` (les tests d'intégration nécessitent `python3-qgis`, par exemple sur Ubuntu : `apt install python3-qgis qgis-providers python3-gdal`). Les services en ligne y sont simulés ; `MAQUETTE3D_ONLINE_TESTS=1` ajoute un vrai téléchargement de relief.
+
+Les textes sont écrits en français dans le code, avec `tr("…")`, et traduits dans `maquette3d/i18n/`. Après avoir modifié un texte, lancez `python3 scripts/i18n_update.py` (il demande l'outil Qt `lrelease`), complétez les traductions signalées dans le fichier `.ts`, puis relancez-le. Un test échoue s'il en manque une. Les textes de la page exportée sont traduits dans `web/src/en.js`.
 
 ## Licences
 
