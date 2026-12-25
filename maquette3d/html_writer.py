@@ -13,15 +13,17 @@ import re
 import sys
 from array import array
 
+from .i18n import tr
+
 VIEWER_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "viewer")
-_PLACEHOLDER = re.compile(r"\{\{(TITLE|SCENE_JSON|VIEWER_JS)\}\}")
+_PLACEHOLDER = re.compile(r"\{\{(LANG|TITLE|SCENE_JSON|VIEWER_JS)\}\}")
 
 
 def grid_shape(width, height, max_cells):
     """Nombre de nœuds (nx, ny) d'une grille couvrant width × height avec au plus
     ``max_cells`` mailles sur le plus grand côté, et des mailles quasi carrées."""
     if width <= 0 or height <= 0:
-        raise ValueError("L'emprise doit avoir une largeur et une hauteur non nulles.")
+        raise ValueError(tr("L'emprise doit avoir une largeur et une hauteur non nulles."))
     max_cells = max(int(max_cells), 1)
     cell = max(width, height) / max_cells
     nx = max(int(round(width / cell)), 1) + 1
@@ -100,7 +102,8 @@ def build_html(scene, title=None, viewer_dir=VIEWER_DIR):
     if re.search(r"</script", viewer_js, re.IGNORECASE):
         raise ValueError("viewer.js ne doit pas contenir « </script ».")
     values = {
-        "TITLE": html.escape(title or scene.get("title") or "Maquette 3D"),
+        "LANG": "en" if scene.get("lang") == "en" else "fr",
+        "TITLE": html.escape(title or scene.get("title") or tr("Maquette 3D")),
         "SCENE_JSON": scene_to_json(scene),
         "VIEWER_JS": viewer_js,
     }

@@ -2,6 +2,7 @@
 // de la maquette et recherche de l'entité sous un point. Indépendant de three.js.
 import { pointInPolygon } from './data.js';
 import { xyFromLonLat } from './analysis.js';
+import { tr } from './i18n.js';
 
 /**
  * Entités simples : { type: 'Point' | 'LineString' | 'Polygon', coords, props }
@@ -36,7 +37,7 @@ export function geojsonEpsg(obj) {
 
 export function parseGeoJSON(obj) {
   const out = [];
-  if (!obj || typeof obj !== 'object') throw new Error('Fichier GeoJSON invalide.');
+  if (!obj || typeof obj !== 'object') throw new Error(tr('Fichier GeoJSON invalide.'));
   if (obj.type === 'FeatureCollection') {
     for (const f of obj.features || []) pushGeometry(out, f && f.geometry, cleanProps(f && f.properties));
   } else if (obj.type === 'Feature') {
@@ -137,9 +138,9 @@ export function parseGPX(doc) {
     }
     return o;
   };
-  for (const w of byTag(doc, 'wpt')) out.push({ type: 'Point', coords: pt(w), props: meta(w, { gpx: 'point de passage' }) });
+  for (const w of byTag(doc, 'wpt')) out.push({ type: 'Point', coords: pt(w), props: meta(w, { gpx: tr('point de passage') }) });
   for (const trk of byTag(doc, 'trk')) {
-    const props = meta(trk, { gpx: 'trace' });
+    const props = meta(trk, { gpx: tr('trace') });
     for (const seg of childByTag(trk, 'trkseg')) {
       const c = childByTag(seg, 'trkpt').map(pt);
       if (c.length >= 2) out.push({ type: 'LineString', coords: c, props });
@@ -147,7 +148,7 @@ export function parseGPX(doc) {
   }
   for (const rte of byTag(doc, 'rte')) {
     const c = childByTag(rte, 'rtept').map(pt);
-    if (c.length >= 2) out.push({ type: 'LineString', coords: c, props: meta(rte, { gpx: 'itinéraire' }) });
+    if (c.length >= 2) out.push({ type: 'LineString', coords: c, props: meta(rte, { gpx: tr('itinéraire') }) });
   }
   return out;
 }
@@ -182,7 +183,9 @@ export function detectCrs(scene, features, epsg = null) {
   if (epsg !== null) {
     if (epsg === 4326 || epsg === 4171 || epsg === 4258) return 'wgs84';
     if (epsg === sceneEpsg) return 'native';
-    throw new Error(`SCR EPSG:${epsg} non pris en charge : exportez la couche en WGS84 (EPSG:4326)${sceneEpsg ? ` ou en EPSG:${sceneEpsg}` : ''}.`);
+    throw new Error(sceneEpsg
+      ? tr('SCR EPSG:{epsg} non pris en charge : exportez la couche en WGS84 (EPSG:4326) ou en EPSG:{scene}.', { epsg, scene: sceneEpsg })
+      : tr('SCR EPSG:{epsg} non pris en charge : exportez la couche en WGS84 (EPSG:4326).', { epsg }));
   }
   const b = bbox(features);
   const sceneIsLonLat = looksLonLat(scene.extent);
@@ -223,15 +226,15 @@ export function toScene(scene, features, mode) {
 export function parseVectorText(name, txt, DOMParserImpl = globalThis.DOMParser) {
   const ext = (name.match(/\.([^.]+)$/) || [, ''])[1].toLowerCase();
   if (ext === 'kmz' || ext === 'zip' || ext === 'shp') {
-    throw new Error('Format non pris en charge dans la page : exportez la couche en GeoJSON, KML ou GPX depuis QGIS.');
+    throw new Error(tr('Format non pris en charge dans la page : exportez la couche en GeoJSON, KML ou GPX depuis QGIS.'));
   }
   if (ext === 'kml' || ext === 'gpx') {
     const doc = new DOMParserImpl().parseFromString(txt, 'application/xml');
-    if (doc.getElementsByTagName('parsererror').length) throw new Error(`Fichier ${ext.toUpperCase()} illisible.`);
+    if (doc.getElementsByTagName('parsererror').length) throw new Error(tr('Fichier {type} illisible.', { type: ext.toUpperCase() }));
     return { features: ext === 'kml' ? parseKML(doc) : parseGPX(doc), epsg: 4326 };
   }
   let obj;
-  try { obj = JSON.parse(txt); } catch (e) { throw new Error('Fichier GeoJSON illisible.'); }
+  try { obj = JSON.parse(txt); } catch (e) { throw new Error(tr('Fichier GeoJSON illisible.')); }
   return { features: parseGeoJSON(obj), epsg: geojsonEpsg(obj) };
 }
 

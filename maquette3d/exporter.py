@@ -32,6 +32,7 @@ from qgis.PyQt.QtGui import QColor
 
 from .compat import first_attr, is_null, polygon_geometry_type
 from .html_writer import bilinear, encode_float32, encode_mask, grid_shape
+from .i18n import date_format, page_language, tr
 
 MAX_BUILDING_PARTS = 50000
 MAX_ATTRIBUTES = 12
@@ -47,7 +48,7 @@ class ExportCanceled(Exception):
 class ExportSettings:
     geometry: QgsGeometry                      # emprise, dans le SCR de sortie
     crs: QgsCoordinateReferenceSystem          # SCR de sortie (celui du projet)
-    title: str = "Maquette 3D"
+    title: str = ""
     dem_layer: QgsRasterLayer = None           # None = terrain plat
     dem_band: int = 1
     flat_altitude: float = 0.0
@@ -93,52 +94,54 @@ class Exporter:
     def run(self):
         s = self.s
         if s.geometry is None or s.geometry.isEmpty():
-            raise ValueError("Aucune emprise n'a été définie.")
+            raise ValueError(tr("Aucune emprise n'a été définie."))
         if s.crs.isGeographic():
             raise ValueError(
-                "Le SCR du projet est géographique (degrés). Choisissez un SCR projeté "
-                "(par exemple Lambert-93, EPSG:2154) pour que les mesures soient en mètres.")
+                tr("Le SCR du projet est géographique (degrés). Choisissez un SCR projeté "
+                   "(par exemple Lambert-93, EPSG:2154) pour que les mesures soient en mètres."))
         bbox = s.geometry.boundingBox()
         if bbox.width() <= 0 or bbox.height() <= 0:
-            raise ValueError("L'emprise est vide.")
+            raise ValueError(tr("L'emprise est vide."))
         is_rect = s.geometry.area() >= bbox.width() * bbox.height() * 0.999
         nx, ny = grid_shape(bbox.width(), bbox.height(), s.max_cells)
         extent = [bbox.xMinimum(), bbox.yMinimum(), bbox.xMaximum(), bbox.yMaximum()]
 
-        self._progress(2, "Lecture du relief")
+        self._progress(2, tr("Lecture du relief"))
         heights, source = self.sample_terrain(extent, nx, ny)
         mask = None
         if not is_rect:
-            self._progress(25, "Découpage de l'emprise")
+            self._progress(25, tr("Découpage de l'emprise"))
             mask = self.polygon_mask(extent, nx, ny)
 
         texture = None
         if s.drape_layers:
-            self._progress(35, "Rendu des couches drapées")
+            self._progress(35, tr("Rendu des couches drapées"))
             texture = self.render_texture(extent, s.drape_layers, s.texture_size, background=QColor(255, 255, 255))
 
         overlays = []
         for i, layer in enumerate(s.overlay_layers):
-            self._progress(55 + int(15 * i / max(len(s.overlay_layers), 1)), f"Image « {layer.name()} »")
+            self._progress(55 + int(15 * i / max(len(s.overlay_layers), 1)), tr("Image « {name} »").format(
+                name=layer.name()))
             ov = self.render_overlay(layer, extent)
             if ov:
                 overlays.append(ov)
 
         vectors = []
         for layer in s.vector_layers:
-            self._progress(70, f"Couche vecteur « {layer.name()} »")
+            self._progress(70, tr("Couche vecteur « {name} »").format(name=layer.name()))
             vec = self.extract_vectors(layer)
             if vec["features"]:
                 vectors.append(vec)
             else:
-                self.warnings.append(f"Couche « {layer.name()} » : aucune entité dans l'emprise.")
+                self.warnings.append(tr("Couche « {name} » : aucune entité dans l'emprise.").format(
+                    name=layer.name()))
 
         buildings = []
         if s.buildings_layer is not None:
-            self._progress(72, "Extraction des bâtiments")
+            self._progress(72, tr("Extraction des bâtiments"))
             buildings = self.extract_buildings(extent, heights, nx, ny)
 
-        self._progress(95, "Écriture de la page")
+        self._progress(95, tr("Écriture de la page"))
         try:
             unit = QgsUnitTypes.toAbbreviatedString(s.crs.mapUnits())
         except Exception:  # noqa: BLE001
@@ -146,8 +149,9 @@ class Exporter:
         valid = [z for z in heights if z is not None and not math.isnan(z)]
         scene = {
             "version": 1,
-            "title": s.title,
-            "created": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            "title": s.title or tr("Maquette 3D"),
+            "lang": page_language(),
+            "created": datetime.now().strftime(f"{date_format()} %H:%M"),
             "generator": f"Maquette 3D pour QGIS {Qgis.QGIS_VERSION}",
             "crs": {"authid": s.crs.authid(), "description": s.crs.description(), "unit_symbol": unit or "m"},
             "extent": extent,
@@ -164,7 +168,7 @@ class Exporter:
             "overlays": overlays,
             "vectors": vectors,
             "options": {"exaggeration": s.exaggeration},
-            "attributions": list(s.attributions),
+            "attributions": [tr(a) for a in s.attributions],
             "sources": self.sources_with_local_layers(len(buildings)),
         }
         if mask is not None:
@@ -183,7 +187,7 @@ class Exporter:
         s = self.s
         sources = [dict(x) for x in s.sources]
         downloaded = {x["kind"] for x in sources}
-        local = ("À préciser selon le producteur de la couche", "")
+        local = (tr("À préciser selon le producteur de la couche"), "")
 
         def layer_info(layer):
             src = layer.source().split("|")[0].split("?")[0].replace("\\", "/")
@@ -195,24 +199,28 @@ class Exporter:
             res = None
             if hasattr(s.dem_layer, "rasterUnitsPerPixelX"):
                 res = (f"{s.dem_layer.rasterUnitsPerPixelX():.2f} × {s.dem_layer.rasterUnitsPerPixelY():.2f} "
-                       "(unités du SCR)")
-            sources.append(source_entry("relief", layer_info(s.dem_layer), "Projet QGIS", local, "Couche locale", res))
+                       + tr("(unités du SCR)"))
+            sources.append(source_entry("relief", layer_info(s.dem_layer), tr("Projet QGIS"), local,
+                                        tr("Couche locale"), res))
         if s.buildings_layer is not None and "batiments" not in downloaded:
-            sources.append(source_entry("batiments", layer_info(s.buildings_layer), "Projet QGIS", local,
-                                        "Couche locale", None,
-                                        f"Champ de hauteur : {s.height_field or '(hauteur par défaut)'}"))
+            sources.append(source_entry("batiments", layer_info(s.buildings_layer), tr("Projet QGIS"), local,
+                                        tr("Couche locale"), None,
+                                        tr("Champ de hauteur : {field}").format(
+                                            field=s.height_field or tr("(hauteur par défaut)"))))
         for layer in s.drape_layers:
             if self.project.mapLayer(layer.id()) is not None:
-                sources.append(source_entry("fond", layer_info(layer), "Projet QGIS", local, "Couche locale drapée"))
+                sources.append(source_entry("fond", layer_info(layer), tr("Projet QGIS"), local,
+                                            tr("Couche locale drapée")))
         for layer in s.overlay_layers:
-            sources.append(source_entry("image", layer_info(layer), "Projet QGIS", local,
-                                        "Couche raster exportée en image géoréférencée"))
+            sources.append(source_entry("image", layer_info(layer), tr("Projet QGIS"), local,
+                                        tr("Couche raster exportée en image géoréférencée")))
         for layer in s.vector_layers:
-            sources.append(source_entry("vecteur", layer_info(layer), "Projet QGIS", local,
-                                        "Couche vecteur intégrée comme calque"))
+            sources.append(source_entry("vecteur", layer_info(layer), tr("Projet QGIS"), local,
+                                        tr("Couche vecteur intégrée comme calque")))
         for x in sources:
             if x["kind"] == "batiments":
-                extra = f"{n_buildings} exporté{'s' if n_buildings > 1 else ''} dans la maquette"
+                extra = (tr("{n} exportés dans la maquette") if n_buildings > 1
+                         else tr("{n} exporté dans la maquette")).format(n=n_buildings)
                 x["details"] = f"{x['details']} · {extra}" if x.get("details") else extra
         return sources
 
@@ -237,7 +245,8 @@ class Exporter:
                     lon.append(round(p.x(), 9))
                     lat.append(round(p.y(), 9))
         except Exception as exc:  # noqa: BLE001 - la page affichera les coordonnées du SCR
-            self.warnings.append(f"Conversion en WGS84 impossible ({exc}) : coordonnées du SCR du projet affichées.")
+            self.warnings.append(tr("Conversion en WGS84 impossible ({exc}) : coordonnées du SCR du projet "
+                                    "affichées.").format(exc=exc))
             return None
         return {"nx": n, "ny": n, "lon": lon, "lat": lat}
 
@@ -247,7 +256,7 @@ class Exporter:
         """Altitudes aux nœuds de la grille (ligne 0 = nord), NaN hors MNT."""
         s = self.s
         if s.dem_layer is None:
-            return [float(s.flat_altitude)] * (nx * ny), "Terrain plat"
+            return [float(s.flat_altitude)] * (nx * ny), tr("Terrain plat")
         layer = s.dem_layer.clone()  # pour régler le rééchantillonnage sans toucher à la couche de l'utilisateur
         provider = layer.dataProvider()
         # Sans effet pour un fournisseur sans rééchantillonnage (WCS…).
@@ -271,7 +280,8 @@ class Exporter:
             source = projector
         block = source.block(s.dem_band, rect, nx, ny)
         if block is None or not block.isValid():
-            raise ValueError(f"Impossible de lire le MNT « {s.dem_layer.name()} » sur cette emprise.")
+            raise ValueError(tr("Impossible de lire le MNT « {name} » sur cette emprise.").format(
+                name=s.dem_layer.name()))
         heights = []
         nodata_count = 0
         for r in range(ny):
@@ -284,10 +294,12 @@ class Exporter:
                 else:
                     heights.append(float(block.value(r, c)))
         if nodata_count == nx * ny:
-            raise ValueError(f"Le MNT « {s.dem_layer.name()} » ne couvre pas l'emprise choisie.")
+            raise ValueError(tr("Le MNT « {name} » ne couvre pas l'emprise choisie.").format(
+                name=s.dem_layer.name()))
         if nodata_count:
             self.warnings.append(
-                f"{nodata_count} nœud(s) de la grille sont hors du MNT ou sans valeur : ils sont masqués.")
+                tr("{nodata_count} nœud(s) de la grille sont hors du MNT ou sans valeur : ils sont masqués.").format(
+                    nodata_count=nodata_count))
         return heights, s.dem_layer.name()
 
     def polygon_mask(self, extent, nx, ny):
@@ -371,11 +383,13 @@ class Exporter:
         try:
             lext = self._transform(layer.crs()).transformBoundingBox(layer.extent())
         except Exception:  # noqa: BLE001
-            self.warnings.append(f"Emprise de « {layer.name()} » impossible à reprojeter : image ignorée.")
+            self.warnings.append(tr("Emprise de « {name} » impossible à reprojeter : image ignorée.").format(
+                name=layer.name()))
             return None
         inter = lext.intersect(QgsRectangle(*extent))
         if inter.isEmpty() or inter.width() <= 0 or inter.height() <= 0:
-            self.warnings.append(f"« {layer.name()} » est hors de l'emprise : image ignorée.")
+            self.warnings.append(tr("« {name} » est hors de l'emprise : image ignorée.").format(
+                name=layer.name()))
             return None
         ext = [inter.xMinimum(), inter.yMinimum(), inter.xMaximum(), inter.yMaximum()]
         max_px = self.s.texture_size
@@ -464,11 +478,13 @@ class Exporter:
                     continue
                 out.append({"rings": rings, "base": round(base, 2), "height": round(height, 2), "attributes": attrs})
                 if len(out) >= MAX_BUILDING_PARTS:
-                    self.warnings.append(f"Plus de {MAX_BUILDING_PARTS} bâtiments : seuls les premiers sont exportés.")
+                    self.warnings.append(tr("Plus de {max_building_parts} bâtiments : seuls les premiers "
+                                            "sont exportés.").format(max_building_parts=MAX_BUILDING_PARTS))
                     return out
         if missing_height:
             self.warnings.append(
-                f"{missing_height} bâtiment(s) sans hauteur renseignée : hauteur par défaut de {s.default_height} m.")
+                tr("{missing_height} bâtiment(s) sans hauteur renseignée : hauteur par défaut de "
+                   "{default_height} m.").format(missing_height=missing_height, default_height=s.default_height))
         return out
 
     # ------------------------------------------------------------------ couches vecteur
@@ -517,11 +533,13 @@ class Exporter:
             for kind, coords in geojson_parts(gj):
                 features.append({"type": kind, "coords": coords, "props": props})
             if len(features) >= MAX_VECTOR_FEATURES:
-                self.warnings.append(f"Couche « {layer.name()} » : seules les {MAX_VECTOR_FEATURES} premières "
-                                     "entités sont intégrées.")
+                self.warnings.append(tr("Couche « {name} » : seules les {max_vector_features} premières "
+                                        "entités sont intégrées.").format(
+                    name=layer.name(), max_vector_features=MAX_VECTOR_FEATURES))
                 break
         if skipped:
-            self.warnings.append(f"Couche « {layer.name()} » : {skipped} entité(s) illisible(s) ignorée(s).")
+            self.warnings.append(tr("Couche « {name} » : {skipped} entité(s) illisible(s) ignorée(s).").format(
+                name=layer.name(), skipped=skipped))
         return {"name": layer.name(), "color": layer_color(layer), "features": features}
 
 

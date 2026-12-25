@@ -43,6 +43,7 @@ from qgis.PyQt.QtWidgets import (
 from .compat import first_attr, polygon_geometry_type, polygon_layer_filter, raster_layer_filter
 from .exporter import ExportCanceled, Exporter, ExportSettings
 from .html_writer import grid_shape, write_html
+from .i18n import tr
 from .map_tools import PolygonTool, RectangleTool
 from .online_sources import DownloadError, OnlineFetcher, OnlineOptions
 
@@ -66,7 +67,7 @@ class ExportDialog(QDialog):
         self.geometry = None          # emprise dans le SCR du projet
         self._previous_tool = None
         self._tool = None
-        self.setWindowTitle("Maquette 3D — export HTML")
+        self.setWindowTitle(tr("Maquette 3D — export HTML"))
         self.setMinimumWidth(520)
         self._build_ui()
         self._load_settings()
@@ -85,17 +86,17 @@ class ExportDialog(QDialog):
         outer.addWidget(scroll)
 
         # Emprise
-        box = QGroupBox("1. Emprise de la maquette")
+        box = QGroupBox(tr("1. Emprise de la maquette"))
         v = QVBoxLayout(box)
         row = QHBoxLayout()
-        self.btn_rect = QPushButton("Dessiner un rectangle")
-        self.btn_poly = QPushButton("Dessiner un polygone")
-        self.btn_sel = QPushButton("Entités sélectionnées")
-        self.btn_view = QPushButton("Vue actuelle")
+        self.btn_rect = QPushButton(tr("Dessiner un rectangle"))
+        self.btn_poly = QPushButton(tr("Dessiner un polygone"))
+        self.btn_sel = QPushButton(tr("Entités sélectionnées"))
+        self.btn_view = QPushButton(tr("Vue actuelle"))
         for b in (self.btn_rect, self.btn_poly, self.btn_sel, self.btn_view):
             row.addWidget(b)
         v.addLayout(row)
-        self.lbl_extent = QLabel("Aucune emprise. Dessinez-la sur la carte ou utilisez la sélection.")
+        self.lbl_extent = QLabel(tr("Aucune emprise. Dessinez-la sur la carte ou utilisez la sélection."))
         self.lbl_extent.setWordWrap(True)
         v.addWidget(self.lbl_extent)
         self.btn_rect.clicked.connect(lambda: self._start_capture(RectangleTool))
@@ -105,33 +106,33 @@ class ExportDialog(QDialog):
         lay.addWidget(box)
 
         # Source des données
-        box = QGroupBox("Données 3D")
+        box = QGroupBox(tr("Données 3D"))
         v = QVBoxLayout(box)
         self.rb_online = QRadioButton(
-            "Télécharger en ligne depuis des sources ouvertes (aucune donnée locale nécessaire)")
-        self.rb_local = QRadioButton("Utiliser les couches du projet")
+            tr("Télécharger en ligne depuis des sources ouvertes (aucune donnée locale nécessaire)"))
+        self.rb_local = QRadioButton(tr("Utiliser les couches du projet"))
         self.rb_online.setChecked(True)
         v.addWidget(self.rb_online)
         self.online_box = QWidget()
         f = QFormLayout(self.online_box)
         f.setContentsMargins(22, 0, 0, 0)
         self.cmb_provider = QComboBox()
-        self.cmb_provider.addItem("Automatique : IGN en France, sinon mondial", "auto")
-        self.cmb_provider.addItem("IGN Géoplateforme (France et outre-mer)", "ign")
-        self.cmb_provider.addItem("Mondial : AWS Terrain Tiles et OpenStreetMap", "world")
-        self.chk_online_relief = QCheckBox("Relief (IGN RGE ALTI 1 m ou relief mondial ~30 m)")
+        self.cmb_provider.addItem(tr("Automatique : IGN en France, sinon mondial"), "auto")
+        self.cmb_provider.addItem(tr("IGN Géoplateforme (France et outre-mer)"), "ign")
+        self.cmb_provider.addItem(tr("Mondial : AWS Terrain Tiles et OpenStreetMap"), "world")
+        self.chk_online_relief = QCheckBox(tr("Relief (IGN RGE ALTI 1 m ou relief mondial ~30 m)"))
         self.chk_online_relief.setChecked(True)
-        self.chk_online_bld = QCheckBox("Bâtiments (IGN BD TOPO ou OpenStreetMap)")
+        self.chk_online_bld = QCheckBox(tr("Bâtiments (IGN BD TOPO ou OpenStreetMap)"))
         self.chk_online_bld.setChecked(True)
         self.cmb_basemap = QComboBox()
-        self.cmb_basemap.addItem("Orthophoto IGN / imagerie Sentinel-2", "ortho")
-        self.cmb_basemap.addItem("Plan IGN / carte OpenStreetMap", "plan")
-        self.cmb_basemap.addItem("Aucun", "none")
-        self.chk_online_project = QCheckBox("Ajouter les couches visibles du projet par-dessus le fond")
-        f.addRow("Source", self.cmb_provider)
+        self.cmb_basemap.addItem(tr("Orthophoto IGN / imagerie Sentinel-2"), "ortho")
+        self.cmb_basemap.addItem(tr("Plan IGN / carte OpenStreetMap"), "plan")
+        self.cmb_basemap.addItem(tr("Aucun"), "none")
+        self.chk_online_project = QCheckBox(tr("Ajouter les couches visibles du projet par-dessus le fond"))
+        f.addRow(tr("Source"), self.cmb_provider)
         f.addRow(self.chk_online_relief)
         f.addRow(self.chk_online_bld)
-        f.addRow("Fond drapé", self.cmb_basemap)
+        f.addRow(tr("Fond drapé"), self.cmb_basemap)
         f.addRow(self.chk_online_project)
         v.addWidget(self.online_box)
         v.addWidget(self.rb_local)
@@ -139,13 +140,13 @@ class ExportDialog(QDialog):
         lay.addWidget(box)
 
         # Relief
-        box = QGroupBox("2. Relief")
+        box = QGroupBox(tr("2. Relief"))
         f = QFormLayout(box)
         self.cmb_dem = QgsMapLayerComboBox()
         self.cmb_dem.setFilters(raster_layer_filter())
         self.cmb_dem.setAllowEmptyLayer(True)
         try:
-            self.cmb_dem.setAllowEmptyLayer(True, "Aucun (terrain plat)")
+            self.cmb_dem.setAllowEmptyLayer(True, tr("Aucun (terrain plat)"))
         except TypeError:
             pass
         self.cmb_band = QgsRasterBandComboBox()
@@ -156,38 +157,38 @@ class ExportDialog(QDialog):
         self.spn_cells = QSpinBox()
         self.spn_cells.setRange(20, 1500)
         self.spn_cells.setValue(300)
-        self.spn_cells.setToolTip("Nombre maximal de mailles du terrain sur le plus grand côté de l'emprise.")
+        self.spn_cells.setToolTip(tr("Nombre maximal de mailles du terrain sur le plus grand côté de l'emprise."))
         self.spn_cells.valueChanged.connect(self._update_extent_label)
         self.spn_exag = QDoubleSpinBox()
         self.spn_exag.setRange(0.5, 10)
         self.spn_exag.setSingleStep(0.5)
         self.spn_exag.setValue(1.0)
         self.spn_exag.setPrefix("× ")
-        f.addRow("Modèle numérique (MNT / MNS)", self.cmb_dem)
-        f.addRow("Bande", self.cmb_band)
-        f.addRow("Altitude si terrain plat", self.spn_flat)
-        f.addRow("Finesse de la grille", self.spn_cells)
-        f.addRow("Exagération verticale initiale", self.spn_exag)
+        f.addRow(tr("Modèle numérique (MNT / MNS)"), self.cmb_dem)
+        f.addRow(tr("Bande"), self.cmb_band)
+        f.addRow(tr("Altitude si terrain plat"), self.spn_flat)
+        f.addRow(tr("Finesse de la grille"), self.spn_cells)
+        f.addRow(tr("Exagération verticale initiale"), self.spn_exag)
         lay.addWidget(box)
 
         # Drapé
-        box = QGroupBox("3. Drapé")
+        box = QGroupBox(tr("3. Drapé"))
         self.grp_drape = box
         f = QFormLayout(box)
-        self.chk_drape = QCheckBox("Draper les couches visibles de la carte sur le relief")
+        self.chk_drape = QCheckBox(tr("Draper les couches visibles de la carte sur le relief"))
         self.chk_drape.setChecked(True)
         self.cmb_tex = QComboBox()
         for px in (1024, 2048, 4096, 8192):
             self.cmb_tex.addItem(f"{px} px", px)
         self.cmb_tex.setCurrentIndex(1)
         self.cmb_tex.setToolTip(
-            "Taille de l'image drapée sur le plus grand côté. 4096 px et plus alourdissent la page.")
+            tr("Taille de l'image drapée sur le plus grand côté. 4096 px et plus alourdissent la page."))
         f.addRow(self.chk_drape)
-        f.addRow("Résolution du drapé", self.cmb_tex)
+        f.addRow(tr("Résolution du drapé"), self.cmb_tex)
         lay.addWidget(box)
 
         # Bâtiments
-        self.grp_bld = QGroupBox("4. Bâtiments extrudés")
+        self.grp_bld = QGroupBox(tr("4. Bâtiments extrudés"))
         self.grp_bld.setCheckable(True)
         self.grp_bld.setChecked(False)
         f = QFormLayout(self.grp_bld)
@@ -197,53 +198,57 @@ class ExportDialog(QDialog):
         self.cmb_field.setAllowEmptyFieldName(True)
         self.cmb_bld.layerChanged.connect(self._buildings_layer_changed)
         self.cmb_mode = QComboBox()
-        self.cmb_mode.addItem("Hauteur du bâtiment", False)
-        self.cmb_mode.addItem("Altitude du sommet", True)
+        self.cmb_mode.addItem(tr("Hauteur du bâtiment"), False)
+        self.cmb_mode.addItem(tr("Altitude du sommet"), True)
         self.spn_height = QDoubleSpinBox()
         self.spn_height.setRange(0.5, 1000)
         self.spn_height.setValue(6.0)
         self.spn_height.setSuffix(" m")
-        f.addRow("Couche de polygones", self.cmb_bld)
-        f.addRow("Champ de hauteur", self.cmb_field)
-        f.addRow("Le champ contient", self.cmb_mode)
-        f.addRow("Hauteur par défaut", self.spn_height)
+        f.addRow(tr("Couche de polygones"), self.cmb_bld)
+        f.addRow(tr("Champ de hauteur"), self.cmb_field)
+        f.addRow(tr("Le champ contient"), self.cmb_mode)
+        f.addRow(tr("Hauteur par défaut"), self.spn_height)
         lay.addWidget(self.grp_bld)
 
         # Images géoréférencées
-        box = QGroupBox("5. Calques de la page : images géoréférencées et couches vecteur")
+        box = QGroupBox(tr("5. Calques de la page : images géoréférencées et couches vecteur"))
         v = QVBoxLayout(box)
-        v.addWidget(QLabel("Couches raster à exporter comme images séparées (plans, photos aériennes…). "
-                           "D'autres images pourront être ajoutées directement dans la page."))
+        label = QLabel(tr("Couches raster à exporter comme images séparées (plans, photos aériennes…). "
+                          "D'autres images pourront être ajoutées directement dans la page."))
+        label.setWordWrap(True)
+        v.addWidget(label)
         self.lst_overlays = QListWidget()
         self.lst_overlays.setMaximumHeight(110)
         v.addWidget(self.lst_overlays)
-        v.addWidget(QLabel("Couches vecteur à intégrer (points, lignes, polygones avec leurs attributs). "
-                           "Les polygones pourront être extrudés dans la page selon un champ de hauteur."))
+        label = QLabel(tr("Couches vecteur à intégrer (points, lignes, polygones avec leurs attributs). "
+                          "Les polygones pourront être extrudés dans la page selon un champ de hauteur."))
+        label.setWordWrap(True)
+        v.addWidget(label)
         self.lst_vectors = QListWidget()
         self.lst_vectors.setMaximumHeight(110)
         v.addWidget(self.lst_vectors)
         lay.addWidget(box)
 
         # Page
-        box = QGroupBox("6. Page HTML")
+        box = QGroupBox(tr("6. Page HTML"))
         f = QFormLayout(box)
         self.txt_title = QLineEdit()
         self.file_out = QgsFileWidget()
         self.file_out.setStorageMode(SAVE_FILE)
-        self.file_out.setFilter("Page HTML (*.html *.htm)")
-        self.file_out.setDialogTitle("Enregistrer la maquette 3D")
-        self.chk_open = QCheckBox("Ouvrir la page dans le navigateur après l'export")
+        self.file_out.setFilter(tr("Page HTML (*.html *.htm)"))
+        self.file_out.setDialogTitle(tr("Enregistrer la maquette 3D"))
+        self.chk_open = QCheckBox(tr("Ouvrir la page dans le navigateur après l'export"))
         self.chk_open.setChecked(True)
-        f.addRow("Titre", self.txt_title)
-        f.addRow("Fichier", self.file_out)
+        f.addRow(tr("Titre"), self.txt_title)
+        f.addRow(tr("Fichier"), self.file_out)
         f.addRow(self.chk_open)
         lay.addWidget(box)
         lay.addStretch(1)
 
         buttons = QDialogButtonBox()
-        self.btn_export = buttons.addButton("Exporter", first_attr(
+        self.btn_export = buttons.addButton(tr("Exporter"), first_attr(
             (QDialogButtonBox, "ButtonRole.AcceptRole"), (QDialogButtonBox, "AcceptRole")))
-        close = buttons.addButton("Fermer", first_attr(
+        close = buttons.addButton(tr("Fermer"), first_attr(
             (QDialogButtonBox, "ButtonRole.RejectRole"), (QDialogButtonBox, "RejectRole")))
         self.btn_export.clicked.connect(self.export)
         close.clicked.connect(self.close)
@@ -253,7 +258,7 @@ class ExportDialog(QDialog):
     def showEvent(self, event):
         self._refresh_overlay_list()
         if not self.txt_title.text():
-            self.txt_title.setText(self.project.title() or self.project.baseName() or "Maquette 3D")
+            self.txt_title.setText(self.project.title() or self.project.baseName() or tr("Maquette 3D"))
         super().showEvent(event)
 
     def _dem_changed(self, layer):
@@ -313,11 +318,11 @@ class ExportDialog(QDialog):
         self._tool.deactivated.connect(self._tool_deactivated)
         self.canvas.setMapTool(self._tool)
         if tool_class is RectangleTool:
-            msg = "Cliquez-glissez sur la carte pour dessiner l'emprise (Échap pour annuler)."
+            msg = tr("Cliquez-glissez sur la carte pour dessiner l'emprise (Échap pour annuler).")
         else:
-            msg = ("Cliquez les sommets de l'emprise ; clic droit ou Entrée pour terminer, "
-                   "Retour arrière pour supprimer le dernier sommet, Échap pour annuler.")
-        self.iface.messageBar().pushInfo("Maquette 3D", msg)
+            msg = (tr("Cliquez les sommets de l'emprise ; clic droit ou Entrée pour terminer, "
+                      "Retour arrière pour supprimer le dernier sommet, Échap pour annuler."))
+        self.iface.messageBar().pushInfo(tr("Maquette 3D"), msg)
         self.hide()
 
     def _captured(self, geometry):
@@ -349,8 +354,8 @@ class ExportDialog(QDialog):
         if layer is None or layer.type() != first_attr((QgsMapLayer, "LayerType.VectorLayer"),
                                                        (QgsMapLayer, "VectorLayer")) \
                 or layer.selectedFeatureCount() == 0:
-            QMessageBox.information(self, "Maquette 3D",
-                                    "Sélectionnez une ou plusieurs entités dans la couche active.")
+            QMessageBox.information(self, tr("Maquette 3D"),
+                                    tr("Sélectionnez une ou plusieurs entités dans la couche active."))
             return
         xform = QgsCoordinateTransform(layer.crs(), self.project.crs(), self.project)
         geoms = []
@@ -391,12 +396,13 @@ class ExportDialog(QDialog):
         try:
             nx, ny = grid_shape(b.width(), b.height(), self.spn_cells.value())
             cell = max(b.width() / (nx - 1), b.height() / (ny - 1))
-            grid = f" — grille {nx} × {ny} nœuds, maille ≈ {cell:.2f} m"
+            grid = tr(" — grille {nx} × {ny} nœuds, maille ≈ {cell:.2f} m").format(nx=nx, ny=ny, cell=cell)
         except ValueError:
             grid = ""
-        kind = "Rectangle" if is_rect else "Polygone"
-        self.lbl_extent.setText(f"{kind} de {b.width():.1f} × {b.height():.1f} m "
-                                f"({self.geometry.area() / 1e4:.2f} ha){grid}.")
+        kind = tr("Rectangle") if is_rect else tr("Polygone")
+        self.lbl_extent.setText(tr("{kind} de {width} × {height} m ({area} ha){grid}.").format(
+            kind=kind, width=f"{b.width():.1f}", height=f"{b.height():.1f}",
+            area=f"{self.geometry.area() / 1e4:.2f}", grid=grid))
 
     # ------------------------------------------------------------------ export
 
@@ -414,8 +420,8 @@ class ExportDialog(QDialog):
         try:
             res = fetcher.run(target_cell)
         except DownloadError as exc:
-            raise RuntimeError(f"Téléchargement impossible : {exc}\nVérifiez la connexion Internet "
-                               f"(et le proxy dans Préférences › Réseau de QGIS).") from exc
+            raise RuntimeError(tr("Téléchargement impossible : {exc}\nVérifiez la connexion Internet (et le "
+                                  "proxy dans Préférences › Réseau de QGIS).").format(exc=exc)) from exc
         settings.dem_layer = res.dem_layer
         settings.dem_band = 1
         settings.buildings_layer = res.buildings_layer
@@ -445,7 +451,7 @@ class ExportDialog(QDialog):
         return ExportSettings(
             geometry=self.geometry,
             crs=crs,
-            title=self.txt_title.text().strip() or "Maquette 3D",
+            title=self.txt_title.text().strip() or tr("Maquette 3D"),
             dem_layer=dem,
             dem_band=max(self.cmb_band.currentBand(), 1) if dem else 1,
             flat_altitude=self.spn_flat.value(),
@@ -464,26 +470,27 @@ class ExportDialog(QDialog):
 
     def export(self):
         if self.geometry is None:
-            QMessageBox.warning(self, "Maquette 3D", "Définissez d'abord l'emprise de la maquette.")
+            QMessageBox.warning(self, tr("Maquette 3D"), tr("Définissez d'abord l'emprise de la maquette."))
             return
         if self.project.crs().isGeographic() or not self.project.crs().isValid():
-            QMessageBox.warning(self, "Maquette 3D",
-                                "Le SCR du projet doit être un SCR projeté en mètres (par exemple "
-                                "Lambert-93, EPSG:2154) pour que les coordonnées et les mesures aient un sens.")
+            QMessageBox.warning(self, tr("Maquette 3D"),
+                                tr("Le SCR du projet doit être un SCR projeté en mètres (par exemple "
+                                   "Lambert-93, EPSG:2154) pour que les coordonnées et les mesures aient un sens."))
             return
         if self.rb_local.isChecked() and self.grp_bld.isChecked() and self.cmb_bld.currentLayer() is None:
-            QMessageBox.warning(self, "Maquette 3D", "Choisissez la couche des bâtiments ou décochez cette option.")
+            QMessageBox.warning(self, tr("Maquette 3D"),
+                                tr("Choisissez la couche des bâtiments ou décochez cette option."))
             return
         path = self.file_out.filePath().strip()
         if not path:
-            QMessageBox.warning(self, "Maquette 3D", "Choisissez le fichier HTML de sortie.")
+            QMessageBox.warning(self, tr("Maquette 3D"), tr("Choisissez le fichier HTML de sortie."))
             return
         if not path.lower().endswith((".html", ".htm")):
             path += ".html"
         self._save_settings()
 
         feedback = QgsFeedback()
-        progress = QProgressDialog("Export de la maquette 3D…", "Annuler", 0, 100, self)
+        progress = QProgressDialog(tr("Export de la maquette 3D…"), tr("Annuler"), 0, 100, self)
         progress.setWindowModality(WINDOW_MODAL)
         progress.setMinimumDuration(0)
         progress.canceled.connect(feedback.cancel)
@@ -503,7 +510,7 @@ class ExportDialog(QDialog):
 
                 online = self._download(settings, online_progress)
                 warnings.extend(online.warnings)
-            progress.setLabelText("Construction de la maquette…")
+            progress.setLabelText(tr("Construction de la maquette…"))
             feedback.progressChanged.connect(lambda v: (progress.setValue(int(v)), QApplication.processEvents()))
             exporter = Exporter(settings, self.project, feedback)
             scene = exporter.run()
@@ -511,17 +518,17 @@ class ExportDialog(QDialog):
             size = write_html(path, scene)
         except ExportCanceled:
             progress.close()
-            self.iface.messageBar().pushInfo("Maquette 3D", "Export annulé.")
+            self.iface.messageBar().pushInfo(tr("Maquette 3D"), tr("Export annulé."))
             return
         except Exception as exc:  # noqa: BLE001 - message à l'utilisateur
             progress.close()
-            QMessageBox.critical(self, "Maquette 3D", f"L'export a échoué :\n{exc}")
+            QMessageBox.critical(self, tr("Maquette 3D"), tr("L'export a échoué :\n{exc}").format(exc=exc))
             return
         progress.close()
-        message = f"Maquette exportée : {path} ({size / 1e6:.1f} Mo)."
+        message = tr("Maquette exportée : {path} ({v:.1f} Mo).").format(path=path, v=size / 1e6)
         if warnings:
             message += " " + " ".join(warnings)
-        self.iface.messageBar().pushSuccess("Maquette 3D", message)
+        self.iface.messageBar().pushSuccess(tr("Maquette 3D"), message)
         if self.chk_open.isChecked():
             QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.abspath(path)))
 

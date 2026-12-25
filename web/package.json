@@ -1,7 +1,7 @@
 {
   "name": "maquette3d-viewer",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Visionneuse 3D autonome embarquée dans les pages HTML exportées par le plugin QGIS Maquette 3D",
   "type": "module",
   "scripts": {

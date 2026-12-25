@@ -12,7 +12,6 @@ gdal = pytest.importorskip("osgeo.gdal")
 gdal.UseExceptions()
 
 from qgis.core import (  # noqa: E402
-    QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsGeometry,
     QgsProject,
@@ -20,17 +19,9 @@ from qgis.core import (  # noqa: E402
 )
 
 
-
 def _l93():
     # Créé après l'initialisation de QGIS (pas à l'import du module).
     return QgsCoordinateReferenceSystem("EPSG:2154")
-
-
-@pytest.fixture(scope="module")
-def qgs():
-    app = QgsApplication([], False)
-    app.initQgis()
-    yield app
 
 
 def _terrarium_png(elev):

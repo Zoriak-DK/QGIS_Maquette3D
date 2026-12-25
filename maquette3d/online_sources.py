@@ -29,6 +29,8 @@ from qgis.core import (
     QgsVectorLayer,
 )
 
+from .i18n import N_, date_format, tr
+
 IGN_WMS_R = "https://data.geopf.fr/wms-r/wms"
 IGN_WFS = "https://data.geopf.fr/wfs/ows"
 IGN_ELEVATION_LAYER = "ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES"
@@ -40,18 +42,18 @@ OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 OSM_XYZ = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 S2_XYZ = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"
 
-ATTR_IGN = "© IGN – Géoplateforme (Licence Ouverte Etalab 2.0)"
-ATTR_TERRARIUM = "Relief : AWS Terrain Tiles / Mapzen (SRTM, Copernicus DEM, ETOPO1…)"
-ATTR_OSM = "© les contributeurs d'OpenStreetMap (ODbL)"
-ATTR_S2 = ("Sentinel-2 cloudless – s2maps.eu par EOX IT Services GmbH "
-           "(données Copernicus Sentinel 2016 modifiées, CC BY 4.0)")
+ATTR_IGN = N_("© IGN – Géoplateforme (Licence Ouverte Etalab 2.0)")
+ATTR_TERRARIUM = N_("Relief : AWS Terrain Tiles / Mapzen (SRTM, Copernicus DEM, ETOPO1…)")
+ATTR_OSM = N_("© les contributeurs d'OpenStreetMap (ODbL)")
+ATTR_S2 = (N_("Sentinel-2 cloudless – s2maps.eu par EOX IT Services GmbH "
+              "(données Copernicus Sentinel 2016 modifiées, CC BY 4.0)"))
 
-ETALAB = ("Licence Ouverte Etalab 2.0", "https://www.etalab.gouv.fr/licence-ouverte-open-licence/")
+ETALAB = (N_("Licence Ouverte Etalab 2.0"), "https://www.etalab.gouv.fr/licence-ouverte-open-licence/")
 ODBL = ("Open Database License (ODbL) 1.0", "https://www.openstreetmap.org/copyright")
 CC_BY_4 = ("Creative Commons BY 4.0", "https://creativecommons.org/licenses/by/4.0/")
-TERRARIUM_LICENCE = ("Données ouvertes, attribution des sources requise",
+TERRARIUM_LICENCE = (N_("Données ouvertes, attribution des sources requise"),
                      "https://github.com/tilezen/joerd/blob/master/docs/attribution.md")
-IGN_PRODUCER = "IGN – Institut national de l'information géographique et forestière (Géoplateforme)"
+IGN_PRODUCER = N_("IGN – Institut national de l'information géographique et forestière (Géoplateforme)")
 
 MAX_IGN_BUILDINGS = 30000
 MAX_TERRARIUM_TILES = 64
@@ -125,10 +127,10 @@ def source_entry(kind, name, producer, licence, service, resolution=None, detail
     """Fiche de référence d'une donnée, affichée dans l'onglet « Sources » de la page."""
     from datetime import date
     return {
-        "kind": kind, "name": name, "producer": producer,
-        "licence": licence[0], "licence_url": licence[1],
+        "kind": kind, "name": name, "producer": tr(producer),
+        "licence": tr(licence[0]), "licence_url": licence[1],
         "service": service, "resolution": resolution, "details": details,
-        "attribution": attribution, "date": date.today().strftime("%d/%m/%Y"),
+        "attribution": tr(attribution), "date": date.today().strftime(date_format()),
     }
 
 
@@ -263,46 +265,51 @@ class OnlineFetcher:
         res.provider = self.choose_provider()
         o = self.options
         if o.relief:
-            self.progress(5, "Téléchargement du relief")
+            self.progress(5, tr("Téléchargement du relief"))
             if res.provider == "ign":
                 try:
                     res.dem_layer = self.ign_elevation(target_cell)
                     res.attributions.append(ATTR_IGN)
                     res.sources.append(source_entry(
-                        "relief", "RGE ALTI® – modèle numérique de terrain", IGN_PRODUCER, ETALAB,
-                        f"WMS raster {IGN_WMS_R}, couche {IGN_ELEVATION_LAYER} (GeoTIFF 32 bits, EPSG:2154)",
-                        f"{self._dem_res:.1f} m (source : 1 m)", self._dem_detail, ATTR_IGN))
+                        "relief", tr("RGE ALTI® – modèle numérique de terrain"), IGN_PRODUCER, ETALAB,
+                        tr("WMS raster {ign_wms_r}, couche {ign_elevation_layer} (GeoTIFF 32 bits, EPSG:2154)").format(
+                            ign_wms_r=IGN_WMS_R, ign_elevation_layer=IGN_ELEVATION_LAYER),
+                        tr("{dem_res:.1f} m (source : 1 m)").format(dem_res=self._dem_res), self._dem_detail, ATTR_IGN))
                 except DownloadError as exc:
-                    res.warnings.append(f"Relief IGN indisponible ({exc}) : relief mondial utilisé.")
+                    res.warnings.append(tr("Relief IGN indisponible ({exc}) : relief mondial utilisé.").format(
+                        exc=exc))
             if res.dem_layer is None:
                 res.dem_layer = self.terrarium_elevation(target_cell)
                 res.attributions.append(ATTR_TERRARIUM)
                 res.sources.append(source_entry(
-                    "relief", "Terrain Tiles (format Terrarium) – SRTM, Copernicus DEM, GMTED, ETOPO1… selon les zones",
-                    "Mapzen / Amazon Web Services (Registry of Open Data on AWS)", TERRARIUM_LICENCE,
-                    "Tuiles https://s3.amazonaws.com/elevation-tiles-prod/terrarium/",
+                    "relief", tr("Terrain Tiles (format Terrarium) – SRTM, Copernicus DEM, GMTED, ETOPO1… "
+                                 "selon les zones"),
+                    N_("Mapzen / Amazon Web Services (Registry of Open Data on AWS)"), TERRARIUM_LICENCE,
+                    tr("Tuiles https://s3.amazonaws.com/elevation-tiles-prod/terrarium/"),
                     f"≈ {self._dem_res:.0f} m", self._dem_detail, ATTR_TERRARIUM))
         if o.buildings:
-            self.progress(25, "Téléchargement des bâtiments")
+            self.progress(25, tr("Téléchargement des bâtiments"))
             try:
                 if res.provider == "ign":
                     res.buildings_layer = self.ign_buildings()
                     if ATTR_IGN not in res.attributions:
                         res.attributions.append(ATTR_IGN)
                     res.sources.append(source_entry(
-                        "batiments", "BD TOPO® – classe Bâtiment (champ « hauteur »)", IGN_PRODUCER, ETALAB,
-                        f"WFS {IGN_WFS}, type {IGN_BUILDINGS_TYPENAME} (GeoJSON, EPSG:2154)", "métrique",
+                        "batiments", tr("BD TOPO® – classe Bâtiment (champ « hauteur »)"), IGN_PRODUCER, ETALAB,
+                        tr("WFS {ign_wfs}, type {ign_buildings_typename} (GeoJSON, EPSG:2154)").format(
+                            ign_wfs=IGN_WFS, ign_buildings_typename=IGN_BUILDINGS_TYPENAME), tr("métrique"),
                         _count_text(res.buildings_layer), ATTR_IGN))
                 else:
                     res.buildings_layer = self.osm_buildings()
                     res.attributions.append(ATTR_OSM)
                     res.sources.append(source_entry(
                         "batiments",
-                        "Bâtiments OpenStreetMap (hauteur : height, building:height ou building:levels × 3 m)",
-                        "Contributeurs OpenStreetMap", ODBL, f"API Overpass {OVERPASS_URL}", None,
+                        tr("Bâtiments OpenStreetMap (hauteur : height, building:height ou building:levels × 3 m)"),
+                        N_("Contributeurs OpenStreetMap"), ODBL, tr("API Overpass {overpass_url}").format(
+                            overpass_url=OVERPASS_URL), None,
                         _count_text(res.buildings_layer), ATTR_OSM))
             except DownloadError as exc:
-                res.warnings.append(f"Bâtiments non téléchargés : {exc}")
+                res.warnings.append(tr("Bâtiments non téléchargés : {exc}").format(exc=exc))
         if o.basemap != "none":
             res.basemap_layer, attribution = self.basemap(res.provider, o.basemap)
             if res.basemap_layer is not None:
@@ -310,7 +317,7 @@ class OnlineFetcher:
                     res.attributions.append(attribution)
                 res.sources.append(self.basemap_source(res.provider, o.basemap, attribution))
             else:
-                res.warnings.append("Fond de carte en ligne indisponible.")
+                res.warnings.append(tr("Fond de carte en ligne indisponible."))
         self.progress(35)
         return res
 
@@ -327,7 +334,7 @@ class OnlineFetcher:
         w = max(int(math.ceil(b.width() / res)), 2)
         h = max(int(math.ceil(b.height() / res)), 2)
         self._dem_res = res
-        self._dem_detail = f"Image de {w} × {h} pixels"
+        self._dem_detail = tr("Image de {w} × {h} pixels").format(w=w, h=h)
         params = {
             "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap",
             "LAYERS": IGN_ELEVATION_LAYER, "STYLES": "", "FORMAT": "image/geotiff",
@@ -343,7 +350,7 @@ class OnlineFetcher:
         out = os.path.join(self.folder, "ign_mnt.tif")
         src = gdal.Open(raw)
         if src is None:
-            raise DownloadError("GeoTIFF illisible")
+            raise DownloadError(tr("GeoTIFF illisible"))
         band = src.GetRasterBand(1)
         values = list(struct.unpack(f"<{src.RasterXSize * src.RasterYSize}f",
                                     band.ReadRaster(0, 0, src.RasterXSize, src.RasterYSize, buf_type=gdal.GDT_Float32)))
@@ -351,15 +358,15 @@ class OnlineFetcher:
         cleaned = [-99999.0 if (v < -1000 or v > 9000 or (nodata is not None and v == nodata) or math.isnan(v)) else v
                    for v in values]
         if all(v == -99999.0 for v in cleaned):
-            raise DownloadError("pas de relief IGN sur cette emprise")
+            raise DownloadError(tr("pas de relief IGN sur cette emprise"))
         _write_float_tiff(out, src.RasterXSize, src.RasterYSize, cleaned,
                           (b.xMinimum(), (b.xMaximum() - b.xMinimum()) / src.RasterXSize, 0,
                            b.yMaximum(), 0, -(b.yMaximum() - b.yMinimum()) / src.RasterYSize),
                           QgsCoordinateReferenceSystem("EPSG:2154").toWkt())
         src = None
-        layer = QgsRasterLayer(out, "Relief IGN (RGE ALTI)")
+        layer = QgsRasterLayer(out, tr("Relief IGN (RGE ALTI)"))
         if not layer.isValid():
-            raise DownloadError("relief IGN illisible")
+            raise DownloadError(tr("relief IGN illisible"))
         return layer
 
     def terrarium_elevation(self, target_cell):
@@ -382,7 +389,7 @@ class OnlineFetcher:
                 content = self.http_get(TERRARIUM_URL.format(z=z, x=tx, y=ty))
                 img = QImage.fromData(content)
                 if img.isNull():
-                    raise DownloadError(f"tuile de relief {z}/{tx}/{ty} illisible")
+                    raise DownloadError(tr("tuile de relief {z}/{tx}/{ty} illisible").format(z=z, tx=tx, ty=ty))
                 img = img.convertToFormat(fmt)
                 buf = _image_bytes(img)
                 stride = img.bytesPerLine()
@@ -392,16 +399,16 @@ class OnlineFetcher:
                     # Format RGB32 en mémoire : B, G, R, A (petit-boutiste)
                     for c in range(256):
                         values[base + c] = row[c * 4 + 2] * 256.0 + row[c * 4 + 1] + row[c * 4] / 256.0 - 32768.0
-        self._dem_detail = f"{nx * ny} tuile(s) au niveau de zoom {z}"
+        self._dem_detail = tr("{v} tuile(s) au niveau de zoom {z}").format(v=nx * ny, z=z)
         xmin, _, _, ymax = tile_bounds_3857(tx0, ty0, z)
         _, ymin, xmax, _ = tile_bounds_3857(tx1, ty1, z)
         out = os.path.join(self.folder, "terrarium_mnt.tif")
         _write_float_tiff(out, width, height, values,
                           (xmin, (xmax - xmin) / width, 0, ymax, 0, -(ymax - ymin) / height),
                           QgsCoordinateReferenceSystem("EPSG:3857").toWkt())
-        layer = QgsRasterLayer(out, f"Relief mondial (Terrarium z{z})")
+        layer = QgsRasterLayer(out, tr("Relief mondial (Terrarium z{z})").format(z=z))
         if not layer.isValid():
-            raise DownloadError("relief mondial illisible")
+            raise DownloadError(tr("relief mondial illisible"))
         return layer
 
     # -------------------------------------------------- bâtiments
@@ -429,7 +436,7 @@ class OnlineFetcher:
             if len(batch) < page or len(features) >= MAX_IGN_BUILDINGS:
                 break
             start += page
-        return self._geojson_layer(features, "EPSG:2154", "batiments_ign.geojson", "Bâtiments IGN (BD TOPO)")
+        return self._geojson_layer(features, "EPSG:2154", "batiments_ign.geojson", tr("Bâtiments IGN (BD TOPO)"))
 
     def osm_buildings(self):
         lon0, lat0, lon1, lat1 = lonlat_bbox(self.geometry.boundingBox(), self.crs, self.project)
@@ -442,7 +449,7 @@ class OnlineFetcher:
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise DownloadError(_short_error(content)) from None
         fc = overpass_to_geojson(data)
-        return self._geojson_layer(fc["features"], "EPSG:4326", "batiments_osm.geojson", "Bâtiments OpenStreetMap")
+        return self._geojson_layer(fc["features"], "EPSG:4326", "batiments_osm.geojson", tr("Bâtiments OpenStreetMap"))
 
     def _geojson_layer(self, features, authid, filename, name):
         if not features:
@@ -455,7 +462,7 @@ class OnlineFetcher:
             json.dump(fc, f)
         layer = QgsVectorLayer(path, name, "ogr")
         if not layer.isValid():
-            raise DownloadError(f"{name} illisibles")
+            raise DownloadError(tr("{name} : données illisibles").format(name=name))
         if layer.crs().authid() != authid:
             layer.setCrs(QgsCoordinateReferenceSystem(authid))
         return layer
@@ -464,20 +471,23 @@ class OnlineFetcher:
 
     @staticmethod
     def basemap_source(provider, kind, attribution):
-        render = "Rendu sur l'emprise à la résolution du drapé"
+        render = tr("Rendu sur l'emprise à la résolution du drapé")
         if provider == "ign":
             if kind == "ortho":
-                return source_entry("fond", "BD ORTHO® – orthophotographies (ORTHOIMAGERY.ORTHOPHOTOS)", IGN_PRODUCER,
-                                    ETALAB, f"WMS raster {IGN_WMS_R}, couche {IGN_ORTHO_LAYER}",
-                                    "20 à 50 cm selon les zones", render, attribution)
-            return source_entry("fond", "Plan IGN v2", IGN_PRODUCER, ETALAB,
-                                f"WMS raster {IGN_WMS_R}, couche {IGN_PLAN_LAYER}", None, render, attribution)
+                return source_entry("fond", tr("BD ORTHO® – orthophotographies (ORTHOIMAGERY.ORTHOPHOTOS)"),
+                                    IGN_PRODUCER, ETALAB, tr("WMS raster {ign_wms_r}, couche {ign_ortho_layer}").format(
+                                        ign_wms_r=IGN_WMS_R, ign_ortho_layer=IGN_ORTHO_LAYER),
+                                    tr("20 à 50 cm selon les zones"), render, attribution)
+            return source_entry("fond", tr("Plan IGN v2"), IGN_PRODUCER, ETALAB,
+                                tr("WMS raster {ign_wms_r}, couche {ign_plan_layer}").format(
+                                    ign_wms_r=IGN_WMS_R, ign_plan_layer=IGN_PLAN_LAYER), None, render, attribution)
         if kind == "ortho":
-            return source_entry("fond", "Sentinel-2 cloudless 2016 (mosaïque sans nuages)",
-                                "EOX IT Services GmbH, à partir des données Copernicus Sentinel-2 (2016)", CC_BY_4,
-                                "Tuiles https://tiles.maps.eox.at (s2cloudless_3857)", "10 m", render, attribution)
-        return source_entry("fond", "Carte OpenStreetMap (rendu standard)", "Contributeurs OpenStreetMap", ODBL,
-                            "Tuiles https://tile.openstreetmap.org", None, render, attribution)
+            return source_entry("fond", tr("Sentinel-2 cloudless 2016 (mosaïque sans nuages)"),
+                                tr("EOX IT Services GmbH, à partir des données Copernicus Sentinel-2 (2016)"), CC_BY_4,
+                                tr("Tuiles https://tiles.maps.eox.at (s2cloudless_3857)"), "10 m", render, attribution)
+        return source_entry("fond", tr("Carte OpenStreetMap (rendu standard)"),
+                            N_("Contributeurs OpenStreetMap"), ODBL,
+                            tr("Tuiles https://tile.openstreetmap.org"), None, render, attribution)
 
     @staticmethod
     def basemap(provider, kind):
@@ -486,7 +496,7 @@ class OnlineFetcher:
             fmt = "image/jpeg" if kind == "ortho" else "image/png"
             uri = (f"contextualWMSLegend=0&crs=EPSG:3857&dpiMode=7&featureCount=10&format={fmt}"
                    f"&layers={name}&styles&url={IGN_WMS_R}")
-            layer = QgsRasterLayer(uri, "Orthophoto IGN" if kind == "ortho" else "Plan IGN", "wms")
+            layer = QgsRasterLayer(uri, tr("Orthophoto IGN") if kind == "ortho" else tr("Plan IGN"), "wms")
             return (layer if layer.isValid() else None), ATTR_IGN
         url = S2_XYZ if kind == "ortho" else OSM_XYZ
         zmax = 14 if kind == "ortho" else 19
@@ -499,7 +509,7 @@ class OnlineFetcher:
 
 def _count_text(layer):
     n = layer.featureCount() if layer is not None else 0
-    return f"{n} bâtiment{'s' if n > 1 else ''} téléchargé{'s' if n > 1 else ''}"
+    return (tr("{n} bâtiments téléchargés") if n > 1 else tr("{n} bâtiment téléchargé")).format(n=n)
 
 
 def _encode_xyz(url):
@@ -510,7 +520,7 @@ def _short_error(content):
     text = content[:600].decode("utf-8", "replace")
     m = re.search(r"<(?:ows:)?ExceptionText>(.*?)</|<ServiceException[^>]*>(.*?)</", text, re.S)
     msg = (m.group(1) or m.group(2)) if m else re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text))
-    return msg.strip()[:200] or "réponse inattendue du service"
+    return msg.strip()[:200] or tr("réponse inattendue du service")
 
 
 def _image_bytes(img):
